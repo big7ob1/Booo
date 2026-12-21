@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aurora hero: deep diagonal gradient + soft radial glow (v3.0 design) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:startColor="#4F46E5"
+                android:centerColor="#7C3AED"
+                android:endColor="#2563EB"
+                android:type="linear"/>
+            <corners android:radius="26dp"/>
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.2"
+                android:centerY="0.05"
+                android:radius="420dp"
+                android:startColor="#66F472B6"
+                android:endColor="#00F472B6"
+                android:type="radial"/>
+            <corners android:radius="26dp"/>
+        </shape>
+    </item>
+</layer-list>
