@@ -11,6 +11,35 @@ public final class HttpUtil {
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
     public static final String UA_BOT = "TelegramBot (like TwitterBot)";
 
+    // ================= UA pool (v3.3 anti-block gen 2) =================
+    // Generic HTML scrapes rotate through a pool of realistic browser
+    // identities so one frozen UA string never becomes a fingerprint. Delicate
+    // endpoints (IG graphql, tt-web WAF, tikwm) keep their fixed identities —
+    // only callers that explicitly ask for rotateUa() participate.
+
+    private static final String[] UA_POOL = {
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.3 Mobile/15E148 Safari/604.1",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+    };
+    private static final java.util.Map<String, Integer> UA_CURSOR = new java.util.HashMap<>();
+
+    /**
+     * Rotates the UA per host: every call to the same host advances the cursor,
+     * so consecutive scrapes of one site look like different visitors.
+     */
+    public static synchronized String rotateUa(String hostKey) {
+        Integer cur = UA_CURSOR.get(hostKey);
+        int idx = cur == null ? 0 : (cur + 1) % UA_POOL.length;
+        UA_CURSOR.put(hostKey, idx);
+        return UA_POOL[idx];
+    }
+
+    /** Number of identities in the pool — the settings health card shows it. */
+    public static int uaPoolSize() { return UA_POOL.length; }
+
     /** Result of a GET request: body bytes + final URL after redirects. */
     public static class FetchResult {
         public final byte[] body;
