@@ -1,9 +1,9 @@
 {
-  "versionCode": 14,
-  "versionName": "3.2",
+  "versionCode": 15,
+  "versionName": "3.3",
   "apkUrl": "https://raw.githubusercontent.com/big7ob1/Booo/main/Boooo.apk",
-  "sha256": "def1275456c2afc8116d24748267996a6b5877245b5a3d55adda333c23dfe099",
-  "size": 614143,
-  "changelog": "نقل سيرفر التحديث إلى GitHub — زر «البحث عن تحديثات» بقى متصل بمستودع دائم ومستقر، مع تحقق SHA-256 من ملف التحديث قبل التثبيت.",
+  "sha256": "825ee417644c66d0f012688a3de8bbf6d472d12ebdfed0d4b02450a58f62083c",
+  "size": 626508,
+  "changelog": "دفعة المنصات والصوت: فيسبوك وفيميو وبينترست انضموا، استخراج الصوت MP3 بزر جديد، متصفح مدمج بزر تحميل ذكي، طبيب الشبكة في الإعدادات، وتدوير هويات المتصفح لمضاد الحجب.",
   "publishedAt": "2026-12-22"
 }
