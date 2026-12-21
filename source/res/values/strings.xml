@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Boooo</string>
-    <string name="tagline">نزّل فيديوهات تيك توك وتويتر وانستجرام بزر عائم فوق الشاشة</string>
+    <string name="tagline">نزّل فيديوهات تيك توك وتويتر وانستجرام وفيسبوك وفيميو وبينترست بزر عائم فوق الشاشة</string>
     <string name="hint_link">الصق رابط الفيديو هنا…</string>
     <string name="download">تحميل</string>
     <string name="paste">لصق</string>
-    <string name="status_idle">جاهز — الصق أي رابط من تيك توك أو تويتر أو انستجرام</string>
+    <string name="status_idle">جاهز — الصق رابط من المنصات الستة، أو استخدم المتصفح المدمج 🌐</string>
     <string name="bubble_section">إعدادات الزر العائم</string>
     <string name="bubble_hint">الزر العائم يظهر فوق أي تطبيق: اضغطه، يفتح مربع في أعلى الشاشة، الصق الرابط واضغط تحميل — المربع يختفي والتحميل يكمل في الخلفية ويوصلك إشعار عند الانتهاء. اسحبه حافة الشاشة فيختفي في تبويب صغير، واضغط مطولًا لإخفائه نهائيًا.</string>
     <string name="bubble_enable">تشغيل الزر العائم</string>
