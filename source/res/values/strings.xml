@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Boooo</string>
+    <string name="tagline">نزّل فيديوهات تيك توك وتويتر وانستجرام بزر عائم فوق الشاشة</string>
+    <string name="hint_link">الصق رابط الفيديو هنا…</string>
+    <string name="download">تحميل</string>
+    <string name="paste">لصق</string>
+    <string name="status_idle">جاهز — الصق أي رابط من تيك توك أو تويتر أو انستجرام</string>
+    <string name="bubble_section">إعدادات الزر العائم</string>
+    <string name="bubble_hint">الزر العائم يظهر فوق أي تطبيق: اضغطه، يفتح مربع في أعلى الشاشة، الصق الرابط واضغط تحميل — المربع يختفي والتحميل يكمل في الخلفية ويوصلك إشعار عند الانتهاء. اسحبه حافة الشاشة فيختفي في تبويب صغير، واضغط مطولًا لإخفائه نهائيًا.</string>
+    <string name="bubble_enable">تشغيل الزر العائم</string>
+    <string name="bubble_disable">إخفاء الزر العائم</string>
+    <string name="bubble_icon_label">شكل الزر</string>
+    <string name="bubble_opacity_label">شفافية الزر</string>
+    <string name="bubble_edge_label">الإخفاء في الأطراف (تبويب صغير)</string>
+    <string name="panel_title">Boooo — تحميل فيديو</string>
+    <string name="panel_download">تحميل الفيديو</string>
+    <string name="panel_paste">لصق الرابط</string>
+    <string name="close">إغلاق</string>
+    <string name="credits">© محمود صوان — +201091232230</string>
+    <string name="privacy_note">الاستخدام الشخصي فقط — نزّل المحتوى المسموح به فقط واحترم حقوق أصحاب المحتوى</string>
+</resources>
