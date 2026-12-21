@@ -27,7 +27,7 @@ public class MainActivity extends Activity {
     private static final int[] BG_SEL = {R.drawable.bg_icon_selected, R.drawable.bg_icon_normal};
 
     private EditText etLink;
-    private TextView tvStatus, tvOpacity, tvHistory, tvHistoryTitle;
+    private TextView tvStatus, tvOpacity, tvHistory, tvHistoryTitle, tvPlatHint;
     private ImageView[] iconViews = new ImageView[4];
     private SeekBar sbOpacity;
     private Switch swEdge;
@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
         tvOpacity = findViewById(R.id.tvOpacity);
         tvHistory = findViewById(R.id.tvHistory);
         tvHistoryTitle = findViewById(R.id.tvHistoryTitle);
+        tvPlatHint = findViewById(R.id.tvPlatHint);
         iconViews[0] = findViewById(R.id.ivIcon1);
         iconViews[1] = findViewById(R.id.ivIcon2);
         iconViews[2] = findViewById(R.id.ivIcon3);
@@ -79,6 +80,9 @@ public class MainActivity extends Activity {
         Button btnStopBubble = findViewById(R.id.btnStopBubble);
 
         btnDownload.setOnClickListener(v -> startFromMain());
+        findViewById(R.id.btnAudio).setOnClickListener(v -> startAudioFromMain());
+        findViewById(R.id.btnBrowser).setOnClickListener(v ->
+                startActivity(new Intent(this, BrowserActivity.class)));
 
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
@@ -111,13 +115,30 @@ public class MainActivity extends Activity {
             Intent s = new Intent(Intent.ACTION_SEND);
             s.setType("text/plain");
             s.putExtra(Intent.EXTRA_TEXT,
-                    "Boooo — بوووو: نزّل فيديوهات تيك توك وتويتر وانستجرام بزر عائم فوق الشاشة"
+                    "Boooo — بوووو: نزّل فيديوهات " + LinkDetector.supportedList()
+                            + " بزر عائم فوق الشاشة"
                             + " — تصميم وتطوير محمود صوان");
             startActivity(Intent.createChooser(s, "مشاركة التطبيق"));
         });
         // press-scale micro animation on the accent actions
         pressFX(findViewById(R.id.btnDownload));
         pressFX(btnBubble);
+
+        // v3.3: live platform badge under the link field
+        etLink.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                LinkDetector.Platform p = LinkDetector.detect(s.toString());
+                if (p == LinkDetector.Platform.UNKNOWN) {
+                    tvPlatHint.setVisibility(View.GONE);
+                } else {
+                    tvPlatHint.setVisibility(View.VISIBLE);
+                    tvPlatHint.setText("المنصة: " + LinkDetector.platformEmoji(p) + " "
+                            + LinkDetector.platformName(p) + " — مدعوم ✓");
+                }
+            }
+        });
 
         btnBubble.setOnClickListener(v -> enableBubble());
         btnStopBubble.setOnClickListener(v -> {
@@ -216,13 +237,11 @@ public class MainActivity extends Activity {
 
     // ---- download history (clickable, platform-tagged, size configurable) ----
 
-    private static final String[] PLAT_EMOJI = {"🎵", "🐦", "📸"};
-
     private String platEmoji(String plat) {
-        if (plat == null) return "•";
-        if (plat.contains("TIKTOK")) return PLAT_EMOJI[0];
-        if (plat.contains("TWITTER")) return PLAT_EMOJI[1];
-        if (plat.contains("INSTAGRAM")) return PLAT_EMOJI[2];
+        if (plat == null || plat.length() == 0) return "•";
+        for (LinkDetector.Platform p : LinkDetector.Platform.values()) {
+            if (p.name().equals(plat)) return LinkDetector.platformEmoji(p);
+        }
         return "•";
     }
 
@@ -441,15 +460,40 @@ public class MainActivity extends Activity {
         String url = LinkDetector.cleanUrl(raw);
         LinkDetector.Platform p = LinkDetector.detect(url);
         if (p == LinkDetector.Platform.UNKNOWN) {
-            toast("مدعوم حاليًا: تيك توك، تويتر/X، انستجرام فقط");
+            toast("مدعوم حاليًا: " + LinkDetector.supportedList());
             return;
         }
         if (!url.equals(raw)) etLink.setText(url);
         tvStatus.setText("بدأ التحميل من " + LinkDetector.platformName(p) + "…");
-        Intent i = new Intent(this, DownloadService.class).putExtra(DownloadService.EXTRA_URL, url);
+        Intent i = new Intent(this, DownloadService.class)
+                .putExtra(DownloadService.EXTRA_URL, url);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
         etLink.setText("");
+        tvPlatHint.setVisibility(View.GONE);
+    }
+
+    /** v3.3: audio-only download — the post's own sound track as MP3/M4A. */
+    private void startAudioFromMain() {
+        String raw = etLink.getText().toString().trim();
+        if (raw.length() == 0) {
+            toast("الصق الرابط الأول");
+            return;
+        }
+        String url = LinkDetector.cleanUrl(raw);
+        LinkDetector.Platform p = LinkDetector.detect(url);
+        if (p == LinkDetector.Platform.UNKNOWN) {
+            toast("مدعوم حاليًا: " + LinkDetector.supportedList());
+            return;
+        }
+        tvStatus.setText("جاري استخراج الصوت من " + LinkDetector.platformName(p) + "…");
+        Intent i = new Intent(this, DownloadService.class)
+                .putExtra(DownloadService.EXTRA_URL, url)
+                .putExtra(DownloadService.EXTRA_AUDIO, 1);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+        else startService(i);
+        etLink.setText("");
+        tvPlatHint.setVisibility(View.GONE);
     }
 
     private void enableBubble() {
