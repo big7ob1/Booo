@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_deep"
+    android:layoutDirection="rtl"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp">
+
+        <EditText
+            android:id="@+id/urlInput"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_input_dark"
+            android:hint="اكتب عنوان الموقع أو ابحث…"
+            android:imeOptions="actionGo"
+            android:importantForAutofill="no"
+            android:inputType="textUri"
+            android:maxLines="1"
+            android:padding="12dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#5A6B85"
+            android:textSize="14sp"/>
+
+        <Button
+            android:id="@+id/btnGo"
+            android:layout_width="wrap_content" android:layout_height="46dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_chip_dark"
+            android:text="اذهب ↵"
+            android:textColor="#9FC2FF"/>
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/pbBrowse"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp"
+        android:max="100"
+        android:progress="0"
+        android:visibility="gone"/>
+
+    <WebView
+        android:id="@+id/webview"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1"/>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/bg_glass"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <Button
+            android:id="@+id/btnBack"
+            android:layout_width="0dp" android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip_dark"
+            android:text="↩"
+            android:textColor="#DCE7F5"/>
+
+        <Button
+            android:id="@+id/btnFwd"
+            android:layout_width="0dp" android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip_dark"
+            android:text="↪"
+            android:textColor="#DCE7F5"/>
+
+        <Button
+            android:id="@+id/btnReload"
+            android:layout_width="0dp" android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip_dark"
+            android:text="↻"
+            android:textColor="#DCE7F5"/>
+
+        <Button
+            android:id="@+id/btnExternal"
+            android:layout_width="0dp" android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1.6"
+            android:background="@drawable/bg_chip_dark"
+            android:text="فتح خارجي 🔗"
+            android:textColor="#DCE7F5"/>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnDownloadPage"
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_margin="10dp"
+        android:background="@drawable/bg_chip_dark"
+        android:text="نزّل من الصفحة دي ⬇"
+        android:textColor="#9FC2FF"/>
+</LinearLayout>
