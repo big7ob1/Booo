@@ -399,6 +399,15 @@ public class OverlayService extends Service {
             startActivity(s);
             collapsePanel();
         });
+        // v3.3: audio-only + built-in browser entries from the floating panel
+        panel.findViewById(R.id.btnAudioPanel).setOnClickListener(v ->
+                startAudioFromPanel(et));
+        panel.findViewById(R.id.btnBrowserPanel).setOnClickListener(v -> {
+            Intent b = new Intent(this, BrowserActivity.class);
+            b.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(b);
+            collapsePanel();
+        });
         panel.findViewById(R.id.btnPastePanel).setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null
@@ -467,10 +476,34 @@ public class OverlayService extends Service {
             return;
         }
         if (LinkDetector.detect(url) == LinkDetector.Platform.UNKNOWN) {
-            Toast.makeText(this, "الرابط غير مدعوم — تيك توك / تويتر / انستجرام فقط", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "الرابط غير مدعوم — " + LinkDetector.supportedList(),
+                    Toast.LENGTH_SHORT).show();
             return;
         }
         startDownload(url);
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        imm.hideSoftInputFromWindow(et.getWindowToken(), 0);
+        collapsePanel();
+    }
+
+    /** v3.3: audio-only flow from the floating panel (post's own sound track). */
+    private void startAudioFromPanel(EditText et) {
+        String url = et.getText().toString().trim();
+        if (url.length() == 0) {
+            Toast.makeText(this, "الصق الرابط الأول", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (LinkDetector.detect(url) == LinkDetector.Platform.UNKNOWN) {
+            Toast.makeText(this, "الرابط غير مدعوم — " + LinkDetector.supportedList(),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent i = new Intent(this, DownloadService.class)
+                .putExtra(DownloadService.EXTRA_URL, LinkDetector.cleanUrl(url))
+                .putExtra(DownloadService.EXTRA_AUDIO, 1);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+        else startService(i);
+        Toast.makeText(this, "جاري استخراج الصوت…", Toast.LENGTH_SHORT).show();
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(et.getWindowToken(), 0);
         collapsePanel();
@@ -523,8 +556,9 @@ public class OverlayService extends Service {
                 final String title = info.title;
                 final String ref = info.referer;
                 final String kind = info.kind;
+                final String audio = info.audioUrl;
                 if (gen != probeGen) return;
-                h.post(() -> showProbe(gen, all, thumb, title, ref, kind));
+                h.post(() -> showProbe(gen, all, thumb, title, ref, kind, audio));
             } catch (Exception e) {
                 if (gen != probeGen) return;
                 final boolean ig = LinkDetector.detect(url) == LinkDetector.Platform.INSTAGRAM;
@@ -587,7 +621,8 @@ public class OverlayService extends Service {
         if (dotsRunnable != null) { h.removeCallbacks(dotsRunnable); dotsRunnable = null; }
     }
 
-    private void showProbe(int gen, List<Extractors.Variant> list, String thumb, String title, String ref, String kind) {
+    private void showProbe(int gen, List<Extractors.Variant> list, String thumb, String title,
+                           String ref, String kind, String audioUrl) {
         if (panel == null || gen != probeGen) return;
         stopDots();
         selectedUrl = list.get(0).url;
@@ -600,6 +635,8 @@ public class OverlayService extends Service {
                     : title;
             if ("image".equals(kind)) base = "البوست صور — هتتحفظ كل الصور تلقائيًا";
             else if ("audio".equals(kind)) base = "البوست صوت/موسيقى — هيتحفظ ملف صوتي";
+            else if (audioUrl != null && audioUrl.length() > 0)
+                base = base + "\n🎵 الصوت متاح — زر «الصوت» هينزله MP3";
             meta.setText(base);
         }
         LinearLayout row = panel.findViewById(R.id.llQualities);
