@@ -248,8 +248,55 @@ public class SettingsActivity extends Activity {
         String st = until > System.currentTimeMillis()
                 ? "وضع هادئ لـانستجرام حتى " + hhmm.format(new java.util.Date(until))
                 : "كل الأنظمة طبيعية ✓";
-        cHp.addView(note("بروكسيات في فترة تبريد: " + HttpUtil.coolingRelays() + " من 5 — " + st));
+        cHp.addView(note("بروكسيات في فترة تبريد: " + HttpUtil.coolingRelays() + " من 5"
+                + " • هويات متصفح متدورة: " + HttpUtil.uaPoolSize() + " — " + st));
         root.addView(cHp);
+
+        // v3.3: network doctor — per-platform reachability probe
+        LinearLayout cDoc = card(cardColor(), 16);
+        cDoc.addView(title("🩺 طبيب الشبكة", 16, true));
+        cDoc.addView(note("فحص سريع لكل منصة: يعرض إيه اللي شغال وإيه اللي محجوب من شبكتك"));
+        TextView docBtn = new TextView(this);
+        docBtn.setText("⚡ فحص المنصات الآن");
+        docBtn.setTextColor(Color.WHITE);
+        docBtn.setTextSize(14);
+        docBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        docBtn.setGravity(Gravity.CENTER);
+        docBtn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable dbg = new GradientDrawable();
+        dbg.setCornerRadius(dp(16));
+        dbg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
+        docBtn.setBackground(dbg);
+        cDoc.addView(docBtn);
+        TextView docStatus = new TextView(this);
+        docStatus.setText("");
+        docStatus.setTextSize(13);
+        docStatus.setTextColor(0xFFD8E2FF);
+        docStatus.setPadding(0, dp(8), 0, 0);
+        docStatus.setLineSpacing(dp(4), 1f);
+        cDoc.addView(docStatus);
+        final boolean[] probing = {false};
+        docBtn.setOnClickListener(v -> {
+            if (probing[0]) return;
+            probing[0] = true;
+            docStatus.setText("جاري الفحص… (لحظات)");
+            new Thread(() -> {
+                String[] lines;
+                try {
+                    lines = Extractors.networkProbe();
+                } catch (Exception e) {
+                    lines = new String[]{"فشل الفحص: " + (e.getMessage() == null ? "?" : e.getMessage())};
+                }
+                StringBuilder sb = new StringBuilder();
+                for (String l : lines) sb.append(l).append('\n');
+                final String res = sb.toString().trim();
+                runOnUiThread(() -> {
+                    probing[0] = false;
+                    docStatus.setText(res);
+                });
+            }, "net-doctor").start();
+        });
+        root.addView(cDoc);
 
         // changelog + reset
         LinearLayout cMisc = card(cardColor(), 16);
@@ -281,6 +328,9 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v3.3 — دفعة المنصات والصوت: فيسبوك وفيميو وبينترست، استخراج الصوت MP3، ")
+                .append("متصفح مدمج بزر تحميل ذكي، طبيب الشبكة، تدوير هويات المتصفح\n\n");
+        sb.append("v3.2 — سيرفر التحديث على GitHub: رابط دائم ومستقر لزر التحديث\n\n");
         sb.append("v3.1 — زر البحث عن تحديثات: فحص وتنزيل وتثبيت النسخة الجديدة من جوه التطبيق، ")
                 .append("مع تحقق SHA-256 من سلامة الملف قبل التثبيت\n\n");
         sb.append("v3.0 — Aurora Bento: تصميم جديد كامل، طبقة بروكسيات ضد الحجب، ")
