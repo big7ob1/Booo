@@ -46,6 +46,9 @@ public final class Extractors {
         public String kind = "video";
         /** For photo posts: every image after the first one. */
         public List<String> extraUrls;
+        /** Direct audio track (MP3/M4A) when the platform exposes it (v3.3). */
+        public String audioUrl;
+        public String audioTitle;
         public VideoInfo(String url, String title, String referer) {
             this(url, title, referer, null);
         }
@@ -163,6 +166,12 @@ public final class Extractors {
     private static final Pattern P_PLAYABLE = Pattern.compile("\"playable_url\":\"([^\"]+)\"");
     private static final Pattern P_PLAYABLE_HD = Pattern.compile("\"playable_url_quality_hd\":\"([^\"]+)\"");
     private static final Pattern P_EMBED_INIT = Pattern.compile("\"init\",\\[\\],\\[(.*?)\\]\\],", Pattern.DOTALL);
+    /** IG embed/graphql audio track — best-effort MP3 for the audio button. */
+    private static final Pattern P_IG_AUDIO = Pattern.compile("\"audio_url\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern P_MP4_ANY = Pattern.compile("https?://[^\"'\\s<>]+?\\.mp4[^\"'\\s<>]*");
+    private static final Pattern P_PIN_720 = Pattern.compile("\"V_720P\"\\s*:\\s*\\{[^}]*?\"url\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern P_OG_TITLE = Pattern.compile("property=\"og:title\"\\s+content=\"([^\"]+)\"");
+    private static final Pattern P_VIMEO_ID = Pattern.compile("vimeo\\.com/(?:video/)?(\\d{4,})");
 
     private static final String UA_FBHIT =
             "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
@@ -228,23 +237,35 @@ public final class Extractors {
         if (p == LinkDetector.Platform.TIKTOK) return tikTok(url, ctx);
         if (p == LinkDetector.Platform.TWITTER) return twitter(url, ctx);
         if (p == LinkDetector.Platform.INSTAGRAM) return instagram(url, ctx);
-        throw new Exception("المنصة غير مدعومة — تيك توك / تويتر / انستجرام فقط");
+        if (p == LinkDetector.Platform.FACEBOOK) return facebook(url, ctx);
+        if (p == LinkDetector.Platform.VIMEO) return vimeo(url, ctx);
+        if (p == LinkDetector.Platform.PINTEREST) return pinterest(url, ctx);
+        throw new Exception("المنصة غير مدعومة — " + LinkDetector.supportedList() + " فقط");
     }
 
     static String chainKey(LinkDetector.Platform p) {
-        return p == LinkDetector.Platform.TIKTOK ? "tiktok"
-                : p == LinkDetector.Platform.TWITTER ? "twitter" : "instagram";
+        switch (p) {
+            case TIKTOK: return "tiktok";
+            case TWITTER: return "twitter";
+            case INSTAGRAM: return "instagram";
+            case FACEBOOK: return "facebook";
+            case VIMEO: return "vimeo";
+            case PINTEREST: return "pinterest";
+            default: return "unknown";
+        }
     }
 
     /**
      * Multiple H.264 renditions for the quality picker (best first). Throws a
      * plain Exception when nothing is available — the caller falls back to the
-     * default resolution flow.
+     * default resolution flow. The v3.3 platforms resolve once (no variants):
+     * their chain already picks the best playable rendition.
      */
     public static List<Variant> qualityVariants(LinkDetector.Platform p, String url, Context ctx) throws Exception {
         if (p == LinkDetector.Platform.TIKTOK) return tikTokVariants(url);
         if (p == LinkDetector.Platform.TWITTER) return twitterVariants(url);
-        return instagramVariants(url, ctx);
+        if (p == LinkDetector.Platform.INSTAGRAM) return instagramVariants(url, ctx);
+        throw new Exception("مفيش جودات متعددة للمنصة دي — الافتراضي هو الأفضل");
     }
 
     /**
@@ -401,12 +422,18 @@ public final class Extractors {
         String title = d.optString("title", "");
         String thumb = d.optString("origin_cover", "");
         if (isBlank(thumb)) thumb = d.optString("cover", "");
+        // v3.3: the sound track rides along with every TikTok post — direct MP3
+        String music = cleanTikwmUrl(d.optString("music", ""));
+        JSONObject mi = d.optJSONObject("music_info");
+        String musicTitle = mi == null ? "" : mi.optString("title", "");
         // Photo posts (photomode): download the images, not the music file.
         JSONArray images = d.optJSONArray("images");
         if (images != null && images.length() > 0) {
             String first = cleanTikwmUrl(images.optString(0));
             VideoInfo vi = new VideoInfo(first, title, "https://www.tiktok.com/", thumb);
             vi.kind = "image";
+            vi.audioUrl = music;
+            vi.audioTitle = musicTitle;
             for (int i = 1; i < images.length(); i++) vi.addExtra(cleanTikwmUrl(images.optString(i)));
             return vi;
         }
@@ -428,10 +455,20 @@ public final class Extractors {
             return vi;
         }
         for (String u : cands) {
-            if (!isBlank(u) && !sniffsHevc(u)) return new VideoInfo(u, title, "https://www.tiktok.com/", thumb);
+            if (!isBlank(u) && !sniffsHevc(u)) {
+                VideoInfo vi = new VideoInfo(u, title, "https://www.tiktok.com/", thumb);
+                vi.audioUrl = music;
+                vi.audioTitle = musicTitle;
+                return vi;
+            }
         }
         for (String u : cands) {
-            if (!isBlank(u)) return new VideoInfo(u, title, "https://www.tiktok.com/", thumb);
+            if (!isBlank(u)) {
+                VideoInfo vi = new VideoInfo(u, title, "https://www.tiktok.com/", thumb);
+                vi.audioUrl = music;
+                vi.audioTitle = musicTitle;
+                return vi;
+            }
         }
         throw new Exception("لا يوجد رابط فيديو");
     }
@@ -1284,7 +1321,9 @@ public final class Extractors {
             if (v == null) v = firstPlayable(flatUnescape(html));
             if (v == null) v = firstPlayable(html);
             if (v != null) {
-                return new VideoInfo(v, "", "https://www.instagram.com/", thumb.toString());
+                VideoInfo vi = new VideoInfo(v, "", "https://www.instagram.com/", thumb.toString());
+                attachIgAudio(vi, html);
+                return vi;
             }
         }
         throw new Exception(lastErr);
@@ -1529,11 +1568,15 @@ public final class Extractors {
         if (sm == null) throw new Exception(j.optString("message", "رد بدون بيانات"));
         String vu = sm.optString("video_url", "");
         if (!isBlank(vu)) {
-            return new VideoInfo(vu, igCaption(sm), "https://www.instagram.com/", thumbFrom(sm));
+            VideoInfo vi = new VideoInfo(vu, igCaption(sm), "https://www.instagram.com/", thumbFrom(sm));
+            attachIgAudio(vi, body);
+            return vi;
         }
         String lv = largestVideoVersion(sm);
         if (!isBlank(lv)) {
-            return new VideoInfo(lv, igCaption(sm), "https://www.instagram.com/", thumbFrom(sm));
+            VideoInfo vi = new VideoInfo(lv, igCaption(sm), "https://www.instagram.com/", thumbFrom(sm));
+            attachIgAudio(vi, body);
+            return vi;
         }
         JSONObject sc = sm.optJSONObject("edge_sidecar_to_children");
         JSONArray edges = sc == null ? null : sc.optJSONArray("edges");
@@ -2014,6 +2057,244 @@ public final class Extractors {
     static String htmlUnescape(String s) {
         return s.replace("&amp;", "&").replace("&quot;", "\"")
                 .replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">");
+    }
+
+    // ==================== v3.3: Facebook / Vimeo / Pinterest ====================
+
+    /** Scans an IG response for the post's audio track — silent no-op when absent. */
+    private static void attachIgAudio(VideoInfo vi, String body) {
+        if (vi == null || isBlank(body) || !isBlank(vi.audioUrl)) return;
+        Matcher m = P_IG_AUDIO.matcher(body);
+        if (m.find()) {
+            String a = unescapeJson(m.group(1));
+            if (!isBlank(a) && a.startsWith("http")) vi.audioUrl = a;
+        }
+    }
+
+    // ---------------------------- Facebook ----------------------------
+
+    /**
+     * Facebook public videos & reels: the mbasic/crawler HTML carries
+     * playable_url blocks and og:video metas. UA rotation + matching Referer
+     * keep the scrape off the bot lists; short fb.watch links resolve first.
+     */
+    private static VideoInfo facebook(String url, Context ctx) throws Exception {
+        final String target = normalizeFacebook(url);
+        return runChain(ctx, "facebook",
+                new Backend("fb-mbasic", () ->
+                        fbFromHtml(fetchWithHeaders(target, HttpUtil.rotateUa("facebook"),
+                                singleHeader("referer", "https://www.facebook.com/")), target)),
+                new Backend("fb-crawler", () ->
+                        fbFromHtml(HttpUtil.getString(target, UA_FBHIT), target)),
+                new Backend("fb-relay", () -> {
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(target, UA_FBHIT, null,
+                            quietMode("facebook"));
+                    return fbFromHtml(r.text(), r.finalUrl);
+                }));
+    }
+
+    /** fb.watch / fb.me short links → the real /videos/ or /reel/ page. */
+    private static String normalizeFacebook(String url) {
+        if (url == null) return url;
+        String u = url.startsWith("http") ? url : "https://" + url;
+        if (u.contains("facebook.com")) return u;
+        try {
+            HttpUtil.FetchResult r = HttpUtil.get(u, HttpUtil.rotateUa("facebook"));
+            if (r != null && r.finalUrl != null && r.finalUrl.contains("facebook.com")) return r.finalUrl;
+        } catch (Exception ignored) {}
+        return u;
+    }
+
+    private static Map<String, String> singleHeader(String k, String v) {
+        Map<String, String> h = new HashMap<>();
+        h.put(k, v);
+        return h;
+    }
+
+    private static VideoInfo fbFromHtml(String html, String pageUrl) throws Exception {
+        if (isBlank(html)) throw new Exception("صفحة فيسبوك فاضية");
+        String u = null;
+        Matcher m = P_PLAYABLE_HD.matcher(html);
+        if (m.find()) u = unescapeJson(m.group(1));
+        if (isBlank(u)) { m = P_PLAYABLE.matcher(html); if (m.find()) u = unescapeJson(m.group(1)); }
+        if (isBlank(u)) { m = P_VIDEO_URL.matcher(html); if (m.find()) u = unescapeJson(m.group(1)); }
+        if (isBlank(u)) { m = P_OG_VIDEO_SECURE.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) { m = P_OG_VIDEO.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) { m = P_META_STREAM.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) u = firstMp4In(html);
+        if (isBlank(u)) {
+            String low = html.toLowerCase();
+            if (low.contains("log in") || low.contains("loginwall") || html.contains("تسجيل الدخول")) {
+                throw new Exception("البوست خاص أو محتاج تسجيل دخول");
+            }
+            throw new Exception("فشل الاستخراج من فيسبوك — اتأكد إن الفيديو/الريل عام");
+        }
+        VideoInfo vi = new VideoInfo(u, ogTitle(html), "https://www.facebook.com/");
+        Matcher am = P_IG_AUDIO.matcher(html);
+        if (am.find()) vi.audioUrl = unescapeJson(am.group(1));
+        return vi;
+    }
+
+    /** og:title / <title> as a readable filename source. */
+    private static String ogTitle(String html) {
+        Matcher m = P_OG_TITLE.matcher(html);
+        if (m.find()) return htmlUnescape(m.group(1));
+        m = java.util.regex.Pattern.compile("<title[^>]*>([^<]{3,120})</title>").matcher(html);
+        if (m.find()) return htmlUnescape(m.group(1)).replaceAll("\\s*\\|\\s*.*$", "");
+        return "";
+    }
+
+    /** First plain .mp4 URL in a JSON blob (fb graph pages, pinterest lists). */
+    private static String firstMp4In(String html) {
+        Matcher m = P_MP4_ANY.matcher(html);
+        while (m.find()) {
+            String u = unescapeJson(m.group());
+            if (u.contains(".mp4") && !u.contains("fallback") && !u.contains("cover")) return u;
+        }
+        return null;
+    }
+
+    // ---------------------------- Vimeo ----------------------------
+
+    /**
+     * Vimeo public videos: the player config endpoint serves progressive MP4
+     * renditions with no auth, keyed by the numeric id in the URL. Titles come
+     * from the public oEmbed endpoint.
+     */
+    private static VideoInfo vimeo(String url, Context ctx) throws Exception {
+        final String full = url.startsWith("http") ? url : "https://" + url;
+        return runChain(ctx, "vimeo",
+                new Backend("vm-config", () -> vimeoViaConfig(full, false)),
+                new Backend("vm-relay", () -> vimeoViaConfig(full, true)));
+    }
+
+    private static VideoInfo vimeoViaConfig(String pageUrl, boolean viaRelay) throws Exception {
+        Matcher m = P_VIMEO_ID.matcher(pageUrl);
+        if (!m.find()) throw new Exception("مفيش رقم فيديو فيميو في الرابط");
+        String id = m.group(1);
+        String title = "";
+        String thumb = null;
+        try {
+            String oe = HttpUtil.getString(
+                    "https://vimeo.com/api/oembed.json?url=" + URLEncoder.encode(pageUrl, "UTF-8"),
+                    HttpUtil.rotateUa("vimeo"));
+            JSONObject o = new JSONObject(oe);
+            title = o.optString("title", "");
+            thumb = o.optString("thumbnail_url", null);
+        } catch (Exception ignored) { /* title is cosmetic — config is the real target */ }
+        String cfgUrl = "https://player.vimeo.com/video/" + id + "/config";
+        String cfg;
+        if (viaRelay) {
+            HttpUtil.FetchResult r = HttpUtil.getRelayed(cfgUrl, HttpUtil.rotateUa("vimeo"), null,
+                    quietMode("vimeo"));
+            cfg = r.text();
+        } else {
+            cfg = fetchWithHeaders(cfgUrl, HttpUtil.rotateUa("vimeo"),
+                    singleHeader("referer", "https://player.vimeo.com/"));
+        }
+        JSONObject c = new JSONObject(cfg);
+        JSONObject req = c.optJSONObject("request");
+        JSONArray files = req == null ? null : req.optJSONObject("files") == null
+                ? null : req.optJSONObject("files").optJSONArray("progressive");
+        if (files == null || files.length() == 0) {
+            // fallback: extract any encoded mp4 the config carries
+            String u = firstMp4In(cfg);
+            if (isBlank(u)) throw new Exception("فيميو رجّع مفيش ملفات قابلة للتحميل");
+            return new VideoInfo(u, title, "https://vimeo.com/", thumb);
+        }
+        String best = "";
+        int bestW = -1;
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject f = files.optJSONObject(i);
+            if (f == null) continue;
+            int w = f.optInt("width", 0);
+            String fu = f.optString("url", "");
+            if (w >= bestW && !isBlank(fu)) { bestW = w; best = fu; }
+        }
+        if (isBlank(best)) throw new Exception("فيميو رجّع مفيش ملفات قابلة للتحميل");
+        return new VideoInfo(best, title, "https://vimeo.com/", thumb);
+    }
+
+    // ---------------------------- Pinterest ----------------------------
+
+    /**
+     * Pinterest video pins: pin.it short links resolve, then the pin page
+     * carries the V_720P/V_480P progressive list (plus og:video fallbacks).
+     */
+    private static VideoInfo pinterest(String url, Context ctx) throws Exception {
+        final String target = normalizePinterest(url);
+        return runChain(ctx, "pinterest",
+                new Backend("pin-html", () ->
+                        pinFromHtml(fetchWithHeaders(target, HttpUtil.rotateUa("pinterest"),
+                                singleHeader("referer", "https://www.pinterest.com/")), target)),
+                new Backend("pin-relay", () -> {
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(target, UA_FBHIT, null,
+                            quietMode("pinterest"));
+                    return pinFromHtml(r.text(), r.finalUrl);
+                }));
+    }
+
+    /** pin.it and pinterest.com-any-domain links → the canonical pin page. */
+    private static String normalizePinterest(String url) {
+        if (url == null) return url;
+        String u = url.startsWith("http") ? url : "https://" + url;
+        try {
+            HttpUtil.FetchResult r = HttpUtil.get(u, HttpUtil.rotateUa("pinterest"));
+            if (r != null && r.finalUrl != null && r.finalUrl.contains("pinterest.")) return r.finalUrl;
+        } catch (Exception ignored) {}
+        return u;
+    }
+
+    private static VideoInfo pinFromHtml(String html, String pageUrl) throws Exception {
+        if (isBlank(html)) throw new Exception("صفحة بينترست فاضية");
+        String u = null;
+        Matcher m = P_PIN_720.matcher(html);
+        if (m.find()) u = unescapeJson(m.group(1));
+        if (isBlank(u)) { m = P_OG_VIDEO_SECURE.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) { m = P_OG_VIDEO.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) u = firstMp4In(html);
+        if (isBlank(u)) throw new Exception("البن التهدين مش فيديو أو محتاج تسجيل دخول");
+        return new VideoInfo(u, ogTitle(html), "https://www.pinterest.com/");
+    }
+
+    // ---------------------------- Network doctor (v3.3) ----------------------------
+
+    /**
+     * Lightweight reachability check per platform + the relay layer — one HTTP
+     * status probe each, no media. Returns ready-to-render status lines.
+     */
+    public static String[] networkProbe() {
+        String[] hosts = {
+                "تيك توك|https://www.tiktok.com/",
+                "تويتر/X|https://api.x.com/1.1/guest/activate.json",
+                "انستجرام|https://www.instagram.com/",
+                "فيسبوك|https://mbasic.facebook.com/",
+                "فيميو|https://vimeo.com/",
+                "بينترست|https://www.pinterest.com/"
+        };
+        String[] out = new String[hosts.length + 1];
+        for (int i = 0; i < hosts.length; i++) {
+            String[] parts = hosts[i].split("\\|", 2);
+            out[i] = parts[0] + ": " + probeHost(parts[1]);
+        }
+        int cooled = HttpUtil.coolingRelays();
+        out[hosts.length] = "بروكسيات مضاد الحجب: "
+                + (cooled == 0 ? "الكل جاهز ✓" : cooled + " في فترة تبريد");
+        return out;
+    }
+
+    private static String probeHost(String url) {
+        try {
+            HttpURLConnection c = HttpUtil.open(url, HttpUtil.rotateUa("probe"), 6000);
+            c.setRequestMethod("GET");
+            int code = c.getResponseCode();
+            c.disconnect();
+            if (code >= 200 && code < 400) return "شغال ✓";
+            if (code == 403 || code == 429) return "محجوب مؤقتًا (" + code + ")";
+            return "رد " + code;
+        } catch (Exception e) {
+            return "مش واصل — افحص النت";
+        }
     }
 
     private static boolean isBlank(String s) { return s == null || s.trim().length() == 0; }
