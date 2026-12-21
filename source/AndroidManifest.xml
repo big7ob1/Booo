@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="zs.videosaver"
-    android:versionCode="13"
-    android:versionName="3.1">
+    android:versionCode="15"
+    android:versionName="3.3">
 
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -46,6 +46,12 @@
         <activity
             android:name=".DesignerActivity"
             android:exported="false"/>
+
+        <activity
+            android:name=".BrowserActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"/>
 
         <receiver
             android:name=".BootReceiver"
