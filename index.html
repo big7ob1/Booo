@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boooo — سيرفر التحديثات</title>
+<style>
+  :root { --bg:#0b1020; --card:#131a2e; --line:#24304d; --ink:#eef2ff; --mut:#8fa3bf; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: radial-gradient(1200px 600px at 80% -10%, #1d2a52 0%, var(--bg) 55%) fixed, var(--bg);
+         color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+         min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  .card { width: 100%; max-width: 560px; background: rgba(19,26,46,.85); border: 1px solid var(--line);
+          border-radius: 22px; padding: clamp(20px, 5vw, 36px); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .logo { width: clamp(56px, 14vw, 72px); height: clamp(56px, 14vw, 72px); border-radius: 20px;
+          background: linear-gradient(135deg, #2563eb, #8b5cf6); display: flex; align-items: center;
+          justify-content: center; font-size: clamp(26px, 7vw, 34px); font-weight: 800; margin-inline: auto; }
+  h1 { text-align: center; font-size: clamp(22px, 6vw, 30px); margin-top: 14px; }
+  .sub { text-align: center; color: var(--mut); font-size: clamp(13px, 3.6vw, 15px); margin-top: 6px; }
+  .badge { display: inline-block; background: rgba(37,99,235,.18); border: 1px solid #2c4a86; color:#9fc2ff;
+           border-radius: 999px; padding: 6px 14px; font-size: 13px; margin: 14px auto 0; }
+  .center { text-align: center; }
+  .row { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line);
+         padding: 12px 2px; font-size: 14px; flex-wrap: wrap; }
+  .row span:first-child { color: var(--mut); }
+  .btn { display: block; text-align: center; text-decoration: none; color: #fff; font-weight: 700;
+         font-size: clamp(15px, 4.2vw, 17px); background: linear-gradient(135deg, #2563eb, #4f46e5);
+         border-radius: 16px; padding: 14px 18px; margin-top: 18px; }
+  .btn:active { transform: scale(.98); }
+  .note { color: var(--mut); font-size: 12.5px; line-height: 1.7; margin-top: 14px; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo">B</div>
+    <h1>Boooo</h1>
+    <p class="sub">سيرفر تحديثات التطبيق الرسمي — مستضاف على GitHub</p>
+    <div class="center"><span class="badge">أحدث نسخة: v3.2 (14)</span></div>
+    <div style="margin-top:18px">
+      <div class="row"><span>تاريخ النشر</span><span>2026-12-22</span></div>
+      <div class="row"><span>حجم الملف</span><span>0.59 MB</span></div>
+      <div class="row"><span>تحقق السلامة</span><span>SHA-256 ✓</span></div>
+    </div>
+    <a class="btn" href="Boooo.apk" download>⬇ تحميل APK مباشرة</a>
+    <p class="note">ده سيرفر التحديث بتاع Boooo — التطبيق نفسه بيفحص هنا من زر
+    «البحث عن تحديثات» في الإعدادات، بينزّل النسخة الجديدة ويتأكد من سلامتها ويثبتها لوحده.
+    الصفحة دي للتثبيت اليدوي لو احتجتها مرة واحدة.</p>
+  </main>
+</body>
+</html>
