@@ -44,6 +44,8 @@ public class DownloadService extends Service {
     public static final String EXTRA_URL = "url";
     public static final String EXTRA_DIRECT = "direct_url";
     public static final String EXTRA_REF = "direct_ref";
+    /** v3.3: audio-only download — resolves the post, grabs its MP3/M4A track. */
+    public static final String EXTRA_AUDIO = "audio_only";
     public static final String ACTION_CANCEL = "zs.videosaver.CANCEL";
     public static final String ACTION_STATE = "zs.videosaver.STATE";
     public static final String EXTRA_STATE = "state"; // start | done | fail
@@ -102,12 +104,14 @@ public class DownloadService extends Service {
         final String fUrl = url.trim();
         final String fDirect = intent.getStringExtra(EXTRA_DIRECT);
         final String fRef = intent.getStringExtra(EXTRA_REF);
+        final boolean fAudio = intent.getIntExtra(EXTRA_AUDIO, 0) == 1;
         if (worker != null && worker.isAlive()) {
             boolean queued;
             synchronized (QUEUE) {
                 queued = QUEUE.size() < QUEUE_MAX;
                 if (queued) QUEUE.add(new String[]{fUrl,
-                        fDirect == null ? "" : fDirect, fRef == null ? "" : fRef});
+                        fDirect == null ? "" : fDirect, fRef == null ? "" : fRef,
+                        fAudio ? "1" : "0"});
             }
             if (queued) {
                 broadcast("start", "التحميل دخل الطابور — هيبدأ أول ما الحالي يخلص", null);
@@ -121,9 +125,11 @@ public class DownloadService extends Service {
         cancelled = false;
         worker = new Thread(() -> {
             String[] job = new String[]{fUrl,
-                    fDirect == null ? "" : fDirect, fRef == null ? "" : fRef};
+                    fDirect == null ? "" : fDirect, fRef == null ? "" : fRef,
+                    fAudio ? "1" : "0"};
             while (job != null && !cancelled) {
-                runJob(job[0], job[1].length() > 0 ? job[1] : null, job[2].length() > 0 ? job[2] : null);
+                runJob(job[0], job[1].length() > 0 ? job[1] : null,
+                        job[2].length() > 0 ? job[2] : null, "1".equals(job[3]));
                 synchronized (QUEUE) { job = QUEUE.isEmpty() ? null : QUEUE.remove(0); }
             }
             if (!cancelled) {
@@ -212,7 +218,7 @@ public class DownloadService extends Service {
      * through a different source until one produces a valid file. An expired
      * signed URL (403/410) just re-resolves — no backend is banned.
      */
-    private void runJob(String pageUrl, String directUrl, String directRef) {
+    private void runJob(String pageUrl, String directUrl, String directRef, boolean audioOnly) {
         Extractors.applyPrefs(this); // pace / watermark / filename settings live here
         jobPlat = LinkDetector.detect(pageUrl).name();
         try {
@@ -223,7 +229,23 @@ public class DownloadService extends Service {
             Exception lastErr = null;
             for (int cycle = 1; cycle <= 3 && !cancelled; cycle++) {
                 Extractors.VideoInfo info;
-                if (cycle == 1 && directUrl != null && directUrl.length() > 0) {
+                if (audioOnly) {
+                    // v3.3 audio path: resolve the post, then ride its sound track
+                    info = resolveWithRetry(p, pageUrl, cycle == 1);
+                    if (info.audioUrl == null || info.audioUrl.trim().length() == 0) {
+                        if ("audio".equals(info.kind)) {
+                            // music-only post: the main URL IS the audio track
+                        } else {
+                            throw new Exception("الصوت مش متاح للمنشور ده — نزّل الفيديو عادي وزر الصوت هيشتغل مع البوستات اللي فيها صوت مستقل");
+                        }
+                    } else {
+                        Extractors.VideoInfo ai = new Extractors.VideoInfo(info.audioUrl,
+                                info.audioTitle == null || info.audioTitle.length() == 0
+                                        ? info.title : info.audioTitle, info.referer);
+                        ai.kind = "audio";
+                        info = ai;
+                    }
+                } else if (cycle == 1 && directUrl != null && directUrl.length() > 0) {
                     // quality picked in the panel — download that exact rendition
                     info = new Extractors.VideoInfo(directUrl, "", directRef);
                 } else {
