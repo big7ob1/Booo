@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 /** Detects the platform of a pasted/shared video link and extracts ids. */
 public final class LinkDetector {
-    public enum Platform { TIKTOK, TWITTER, INSTAGRAM, UNKNOWN }
+    public enum Platform { TIKTOK, TWITTER, INSTAGRAM, FACEBOOK, VIMEO, PINTEREST, UNKNOWN }
 
     private static final Pattern P_STATUS = Pattern.compile("/status(?:es)?/(\\d+)");
     private static final Pattern P_IG_CODE = Pattern.compile("/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)");
@@ -23,7 +23,30 @@ public final class LinkDetector {
                 || u.contains("vxtwitter.com") || u.contains("fxtwitter.com")) return Platform.TWITTER;
         if (u.contains("instagram.com") || u.contains("instagr.am") || u.contains("ddinstagram.com")
                 || u.contains("instagram.com/share")) return Platform.INSTAGRAM;
+        // v3.3: facebook / vimeo / pinterest join the chain
+        if (u.contains("facebook.com") || u.contains("fb.watch") || u.contains("fb.me")
+                || u.contains("fb.gg")) return Platform.FACEBOOK;
+        if (u.contains("vimeo.com")) return Platform.VIMEO;
+        if (u.contains("pinterest.com") || u.contains("pin.it") || u.contains("pinterest.")) return Platform.PINTEREST;
         return Platform.UNKNOWN;
+    }
+
+    /** Emoji badge per platform — shared by the history, the panel and the hint chip. */
+    public static String platformEmoji(Platform p) {
+        switch (p) {
+            case TIKTOK: return "🎵";
+            case TWITTER: return "🐦";
+            case INSTAGRAM: return "📸";
+            case FACEBOOK: return "📘";
+            case VIMEO: return "🎬";
+            case PINTEREST: return "📌";
+            default: return "•";
+        }
+    }
+
+    /** All supported platforms in one line — settings + share text use it. */
+    public static String supportedList() {
+        return "تيك توك، تويتر/X، انستجرام، فيسبوك، فيميو، بينترست";
     }
 
     private static final Pattern P_URL_ANY = Pattern.compile(
@@ -52,6 +75,9 @@ public final class LinkDetector {
             case TIKTOK: return "تيك توك";
             case TWITTER: return "تويتر";
             case INSTAGRAM: return "انستجرام";
+            case FACEBOOK: return "فيسبوك";
+            case VIMEO: return "فيميو";
+            case PINTEREST: return "بينترست";
             default: return "";
         }
     }
