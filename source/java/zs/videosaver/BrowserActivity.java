@@ -1,0 +1,267 @@
+package zs.videosaver;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * Built-in browser (v3.3): browse the supported platforms inside Boooo with an
+ * Aurora start page, then hand the current page to the downloader with one tap.
+ * The green download chip lights up whenever the page URL matches a supported
+ * platform; everything else stays an ordinary browser. External schemes
+ * (tel:/mailto:/intent:) leave the app; http(s) always stays inside.
+ */
+public class BrowserActivity extends Activity {
+
+    private WebView wv;
+    private EditText urlInput;
+    private ProgressBar pb;
+    private Button btnDownloadPage;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_browser);
+        wv = findViewById(R.id.webview);
+        urlInput = findViewById(R.id.urlInput);
+        pb = findViewById(R.id.pbBrowse);
+        btnDownloadPage = findViewById(R.id.btnDownloadPage);
+
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setLoadsImagesAutomatically(true);
+
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (url == null) return false;
+                String low = url.toLowerCase();
+                // app links and dialer/mail schemes leave to the outside world
+                if (!(low.startsWith("http://") || low.startsWith("https://"))) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)
+                                .normalizeScheme()));
+                    } catch (Exception ignored) {}
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url != null && url.length() > 0) urlInput.setText(url);
+                refreshChrome(url);
+            }
+        });
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (newProgress >= 100) {
+                    pb.setVisibility(View.GONE);
+                } else {
+                    pb.setVisibility(View.VISIBLE);
+                    pb.setProgress(newProgress);
+                }
+            }
+        });
+
+        findViewById(R.id.btnGo).setOnClickListener(v ->
+                go(urlInput.getText().toString()));
+        urlInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                go(urlInput.getText().toString());
+                return true;
+            }
+            return false;
+        });
+        findViewById(R.id.btnBack).setOnClickListener(v -> {
+            if (wv.canGoBack()) wv.goBack();
+            else finish();
+        });
+        findViewById(R.id.btnFwd).setOnClickListener(v -> {
+            if (wv.canGoForward()) wv.goForward();
+        });
+        findViewById(R.id.btnReload).setOnClickListener(v -> wv.reload());
+        findViewById(R.id.btnExternal).setOnClickListener(v -> {
+            String cur = wv.getUrl();
+            if (cur == null) { toast("مفيش صفحة مفتوحة"); return; }
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(cur)));
+            } catch (Exception e) {
+                toast("مفيش تطبيق يفتح الرابط ده");
+            }
+        });
+        btnDownloadPage.setOnClickListener(v -> sendCurrentToDownloader());
+
+        // deep link: the app can open the browser already pointed at a page
+        Intent in = getIntent();
+        String seed = in == null ? null : in.getStringExtra("start_url");
+        if (seed != null && seed.trim().length() > 0) {
+            go(seed.trim());
+        } else if (savedInstanceState == null) {
+            loadStartPage();
+        } else {
+            wv.restoreState(savedInstanceState);
+            refreshChrome(wv.getUrl());
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        wv.saveState(outState);
+    }
+
+    /** Aurora start page: the six platforms as one-tap tiles. */
+    private void loadStartPage() {
+        StringBuilder tiles = new StringBuilder();
+        String[][] platforms = {
+                {"🎵", "تيك توك", "https://www.tiktok.com/"},
+                {"🐦", "تويتر / X", "https://x.com/"},
+                {"📸", "انستجرام", "https://www.instagram.com/"},
+                {"📘", "فيسبوك", "https://www.facebook.com/"},
+                {"🎬", "فيميو", "https://vimeo.com/"},
+                {"📌", "بينترست", "https://www.pinterest.com/"}
+        };
+        for (String[] p : platforms) {
+            tiles.append("<a class=\"tile\" href=\"").append(p[2]).append("\">")
+                    .append("<span class=\"em\">").append(p[0]).append("</span>")
+                    .append("<span class=\"nm\">").append(p[1]).append("</span></a>");
+        }
+        String html = "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                + "<style>"
+                + "*{box-sizing:border-box;margin:0;padding:0}"
+                + "body{background:radial-gradient(900px 500px at 80% -10%,#1d2a52 0%,#0B1120 55%);"
+                + "min-height:100vh;color:#eef2ff;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;"
+                + "display:flex;flex-direction:column;align-items:center;padding:48px 18px}"
+                + ".logo{width:72px;height:72px;border-radius:20px;"
+                + "background:linear-gradient(135deg,#2563eb,#8b5cf6);display:flex;align-items:center;"
+                + "justify-content:center;font-size:36px;font-weight:800}"
+                + "h1{font-size:26px;margin-top:16px}"
+                + ".sub{color:#8fa3bf;font-size:14px;margin-top:6px;text-align:center;line-height:1.7}"
+                + ".grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:28px;width:100%;max-width:420px}"
+                + ".tile{background:rgba(19,26,46,.85);border:1px solid #2A3A5C;border-radius:18px;"
+                + "padding:18px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;"
+                + "text-decoration:none;color:#eef2ff;transition:border-color .2s}"
+                + ".tile:active{border-color:#2563eb}"
+                + ".em{font-size:26px}.nm{font-size:14px;color:#c9d6ec}"
+                + ".hint{margin-top:30px;color:#5A6B85;font-size:12px;text-align:center;line-height:1.8;max-width:420px}"
+                + "</style></head><body>"
+                + "<div class=\"logo\">B</div>"
+                + "<h1>متصفح Boooo</h1>"
+                + "<div class=\"sub\">تفرج وانت بتصفح، ولما توصل للفيديو اضغط<br>«نزّل من الصفحة دي» تحت</div>"
+                + "<div class=\"grid\">" + tiles + "</div>"
+                + "<div class=\"hint\">الزر الأخضر إلّا ما توصل لفيديو على منصة مدعومة:<br>"
+                + "تيك توك • تويتر/X • انستجرام • فيسبوك • فيميو • بينترست</div>"
+                + "</body></html>";
+        wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+    }
+
+    /** URL bar → https:// (or DuckDuckGo search when it is not a URL). */
+    private void go(String raw) {
+        String t = raw == null ? "" : raw.trim();
+        if (t.length() == 0) { toast("اكتب عنوان الأول"); return; }
+        String low = t.toLowerCase();
+        String target;
+        if (low.startsWith("http://") || low.startsWith("https://")) {
+            target = t;
+        } else if (t.contains(".") && !t.contains(" ")) {
+            target = "https://" + t;
+        } else {
+            try {
+                target = "https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(t, "UTF-8");
+            } catch (Exception e) {
+                toast("عنوان غير صالح");
+                return;
+            }
+        }
+        pb.setVisibility(View.VISIBLE);
+        wv.loadUrl(target);
+    }
+
+    /** The green chip: active only when the current page is downloadable. */
+    private void refreshChrome(String url) {
+        LinkDetector.Platform p = LinkDetector.detect(url);
+        boolean supported = p != LinkDetector.Platform.UNKNOWN;
+        btnDownloadPage.setBackgroundResource(
+                supported ? R.drawable.bg_accent : R.drawable.bg_chip_dark);
+        btnDownloadPage.setTextColor(supported ? 0xFFFFFFFF : 0xFF9FC2FF);
+        btnDownloadPage.setText(supported
+                ? "نزّل من الصفحة دي ⬇ (" + LinkDetector.platformName(p) + ")"
+                : "نزّل من الصفحة دي ⬇");
+        View back = findViewById(R.id.btnBack);
+        View fwd = findViewById(R.id.btnFwd);
+        back.setEnabled(wv.canGoBack());
+        fwd.setEnabled(wv.canGoForward());
+        back.setAlpha(back.isEnabled() ? 1f : 0.4f);
+        fwd.setAlpha(fwd.isEnabled() ? 1f : 0.4f);
+    }
+
+    /** Hands the page to the downloader — same path as sharing a link. */
+    private void sendCurrentToDownloader() {
+        String cur = wv.getUrl();
+        if (cur == null || cur.trim().length() == 0) { toast("مفيش صفحة مفتوحة"); return; }
+        if (cur.startsWith("data:")) { toast("افتح فيديو من المنصات الأول"); return; }
+        LinkDetector.Platform p = LinkDetector.detect(cur);
+        if (p == LinkDetector.Platform.UNKNOWN) {
+            toast("الصفحة دي مش من منصة مدعومة — " + LinkDetector.supportedList());
+            return;
+        }
+        Intent i = new Intent(this, MainActivity.class)
+                .setAction(Intent.ACTION_SEND)
+                .putExtra(Intent.EXTRA_TEXT, cur)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+        toast("اتبعث للتطبيق — التحميل هيبدأ تلقائيًا ✓");
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (wv != null && wv.canGoBack()) wv.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onPause() {
+        if (wv != null) wv.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (wv != null) wv.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (wv != null) {
+            wv.destroy();
+            wv = null;
+        }
+        super.onDestroy();
+    }
+}
