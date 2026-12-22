@@ -335,7 +335,8 @@ public class SettingsActivity extends Activity {
         docCopy.setOnClickListener(v -> {
             new Thread(() -> {
                 StringBuilder sb = new StringBuilder();
-                sb.append("Boooo v3.4 — تقرير التشخيص\n");
+                sb.append("Boooo v").append(UpdateChecker.installedVersionName(this))
+                        .append(" — تقرير التشخيص\n");
                 sb.append("أندرويد: ").append(android.os.Build.VERSION.RELEASE)
                         .append(" • الجهاز: ").append(android.os.Build.MODEL).append('\n');
                 sb.append("الهويات المتدورة: ").append(HttpUtil.uaPoolSize()).append('\n');
@@ -385,6 +386,9 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v3.7.1 — مراجعة شاملة للتطبيق كله أصلحت: شريط تقدم حقيقي أثناء ")
+                .append("التحويل، التقاط كل كوكيز الجلسات (كان الأول بس بيتبنا)، وتقرير ")
+                .append("التشخيص يعرض رقم النسخة الصحيح\n\n");
         sb.append("v3.7 — التحويل الحقيقي والمزيد: فيديو H.265 بيتحول فعلًا لـH.264 (واتساب ")
                 .append("بيشغله من غير تحذير)، مجلد حفظ تختاره بنفسك، محرك سيرفرات وسيط صحي ")
                 .append("يرتب المضيفين الأصحاء أولًا\n\n");
