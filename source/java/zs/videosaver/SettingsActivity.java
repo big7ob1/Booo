@@ -31,9 +31,13 @@ public class SettingsActivity extends Activity {
             0xFF10B981, // أخضر
             0xFF8B5CF6, // بنفسجي
             0xFFF97316, // برتقالي
-            0xFFEF4444  // أحمر
+            0xFFEF4444, // أحمر
+            0xFF14B8A6, // تركواز (v3.4)
+            0xFFEC4899, // وردي (v3.4)
+            0xFFF59E0B  // ذهبي (v3.4)
     };
-    static final String[] THEME_NAMES = {"أزرق", "أخضر", "بنفسجي", "برتقالي", "أحمر"};
+    static final String[] THEME_NAMES = {"أزرق", "أخضر", "بنفسجي", "برتقالي", "أحمر",
+            "تركواز", "وردي", "ذهبي"};
 
     private LinearLayout root;
     private int themeIdx;
@@ -161,9 +165,13 @@ public class SettingsActivity extends Activity {
         root.addView(switchCard(14, "14. الزر العائم بعد إقلاع الجهاز",
                 "يرجع الزر تلقائيًا بعد إعادة تشغيل الموبايل", "boot_start", null));
 
+        // v3.4) Wi-Fi only — protect the mobile quota
+        root.addView(switchCard(15, "15. تحميل على Wi-Fi فقط",
+                "أي تحميل على بيانات الموبايل بيترفض بلطف — مفيد لالباقات الصغيرة", "wifi_only", null));
+
         // 15) filename prefix
         LinearLayout cPfx = card(cardColor(), 16);
-        cPfx.addView(title("15. بادئة أسماء الملفات", 16, true));
+        cPfx.addView(title("16. بادئة أسماء الملفات", 16, true));
         cPfx.addView(note("مثال: boooo_ تظهر أول أسماء كل ملف محفوظ (اختياري)"));
         android.widget.EditText et = new android.widget.EditText(this);
         et.setHint("اكتب البادئة…");
@@ -192,14 +200,14 @@ public class SettingsActivity extends Activity {
 
         // 16) history size
         LinearLayout cH = card(cardColor(), 16);
-        cH.addView(title("16. عدد عناصر السجل", 16, true));
+        cH.addView(title("17. عدد عناصر السجل", 16, true));
         cH.addView(note("آخر التحميلات اللي بتظهر في الشاشة الرئيسية"));
         cH.addView(chips(new String[]{"10", "25", "50"}, "hist_max", new int[]{0, 1, 2}, null));
         root.addView(cH);
 
         // 17) self-update (check / download / install from inside the app)
         LinearLayout cUpd = card(cardColor(), 16);
-        cUpd.addView(title("17. البحث عن تحديثات", 16, true));
+        cUpd.addView(title("18. البحث عن تحديثات", 16, true));
         cUpd.addView(note("زر واحد يشيك على أحدث نسخة من سيرفر التحديث، ينزلها ويثبتها من جوه التطبيق — من غير أي ملف خارجي"));
         String verLine = "النسخة الحالية: v" + UpdateChecker.installedVersionName(this);
         int verCode = 0;
@@ -298,6 +306,42 @@ public class SettingsActivity extends Activity {
         });
         root.addView(cDoc);
 
+        // v3.4: copy the probe report to the clipboard — for support chats
+        TextView docCopy = new TextView(this);
+        docCopy.setText("📋 نسخ تقرير الفحص");
+        docCopy.setTextColor(Color.WHITE);
+        docCopy.setTextSize(13);
+        docCopy.setTypeface(Typeface.DEFAULT_BOLD);
+        docCopy.setGravity(Gravity.CENTER);
+        docCopy.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setCornerRadius(dp(16));
+        cbg.setColor(0xFF2A3A5C);
+        docCopy.setBackground(cbg);
+        cDoc.addView(docCopy);
+        docCopy.setOnClickListener(v -> {
+            new Thread(() -> {
+                StringBuilder sb = new StringBuilder();
+                sb.append("Boooo v3.4 — تقرير التشخيص\n");
+                sb.append("أندرويد: ").append(android.os.Build.VERSION.RELEASE)
+                        .append(" • الجهاز: ").append(android.os.Build.MODEL).append('\n');
+                sb.append("الهويات المتدورة: ").append(HttpUtil.uaPoolSize()).append('\n');
+                try {
+                    for (String l : Extractors.networkProbe()) sb.append(l).append('\n');
+                } catch (Exception e) {
+                    sb.append("فشل الفحص: ").append(e.getMessage()).append('\n');
+                }
+                String report = sb.toString();
+                android.content.ClipboardManager clm =
+                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clm != null) {
+                    clm.setPrimaryClip(android.content.ClipData.newPlainText("Boooo", report));
+                }
+                runOnUiThread(() -> Toast.makeText(this,
+                        "التقرير اتنسخ — ابعتّه لو حصل مشكلة", Toast.LENGTH_SHORT).show());
+            }, "diag-copy").start();
+        });
+
         // changelog + reset
         LinearLayout cMisc = card(cardColor(), 16);
         cMisc.addView(title("عن التطبيق", 16, true));
@@ -328,6 +372,9 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v3.4 — دفعة الطابور والتشخيص: ريدت ولايك انضموا (8 منصات)، تحميل عدة روابط ")
+                .append("مرة واحدة في طابور 5، زر فتح في إشعار النجاح، Wi-Fi فقط، 3 ثيمات جديدة، ")
+                .append("نسخ تقرير التشخيص، وسجل قابل للحذف والمشاركة\n\n");
         sb.append("v3.3 — دفعة المنصات والصوت: فيسبوك وفيميو وبينترست، استخراج الصوت MP3، ")
                 .append("متصفح مدمج بزر تحميل ذكي، طبيب الشبكة، تدوير هويات المتصفح\n\n");
         sb.append("v3.2 — سيرفر التحديث على GitHub: رابط دائم ومستقر لزر التحديث\n\n");
