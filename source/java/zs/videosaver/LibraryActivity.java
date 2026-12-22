@@ -1,0 +1,415 @@
+package zs.videosaver;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * v3.8: "ملفاتي" — every file Boooo ever saved, read straight from
+ * MediaStore (and the chosen SAF folder), so the library stays alive even
+ * after the app's history or data is cleared. Rows open on tap, share on
+ * long-press, and delete with confirmation.
+ */
+public class LibraryActivity extends Activity {
+
+    /** One saved file — from MediaStore, the public folders, or the SAF tree. */
+    private static class MediaItem {
+        final Uri uri;
+        final String name;
+        final long size;
+        final long ts;
+        final String mime;
+        final boolean saf;
+        MediaItem(Uri uri, String name, long size, long ts, String mime, boolean saf) {
+            this.uri = uri; this.name = name; this.size = size;
+            this.ts = ts; this.mime = mime; this.saf = saf;
+        }
+    }
+
+    private final List<MediaItem> items = new ArrayList<>();
+    private LinearLayout llList;
+    private TextView tvCount;
+    private TextView[] chips = new TextView[4];
+    private String filter = "all";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF0B1120);
+        root.setPadding(dp(16), dp(14), dp(16), dp(16));
+
+        // header: back + title
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = new TextView(this);
+        back.setText("↩ رجوع");
+        back.setTextColor(0xFF9FC2FF);
+        back.setTextSize(14);
+        back.setPadding(dp(4), dp(6), dp(14), dp(6));
+        back.setOnClickListener(v -> finish());
+        TextView title = new TextView(this);
+        title.setText("📁 ملفاتي");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        title.setLayoutParams(tp);
+        head.addView(title);
+        head.addView(back);
+        root.addView(head);
+
+        tvCount = new TextView(this);
+        tvCount.setTextColor(0xFF8FA3BF);
+        tvCount.setTextSize(12);
+        tvCount.setPadding(0, dp(6), 0, dp(10));
+        root.addView(tvCount);
+
+        // filter chips — the same glass style as the history header
+        LinearLayout chipsRow = new LinearLayout(this);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] labels = {"الكل", "🎬 فيديو", "🖼 صور", "🎵 صوت"};
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            TextView c = new TextView(this);
+            c.setText(labels[i]);
+            c.setTextSize(12);
+            c.setPadding(dp(12), dp(7), dp(12), dp(7));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) clp.leftMargin = dp(6);
+            c.setLayoutParams(clp);
+            c.setOnClickListener(v -> {
+                filter = idx == 0 ? "all" : idx == 1 ? "video" : idx == 2 ? "image" : "audio";
+                restyleChips();
+                render();
+            });
+            chips[i] = c;
+            chipsRow.addView(c);
+        }
+        root.addView(chipsRow);
+        restyleChips();
+
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        llList = new LinearLayout(this);
+        llList.setOrientation(LinearLayout.VERTICAL);
+        llList.setPadding(0, dp(10), 0, dp(10));
+        sv.addView(llList);
+        LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        svlp.topMargin = dp(4);
+        sv.setLayoutParams(svlp);
+        root.addView(sv);
+
+        setContentView(root);
+    }
+
+    private void restyleChips() {
+        for (int i = 0; i < 4; i++) {
+            boolean on = i == 0 ? filter.equals("all")
+                    : i == 1 ? filter.equals("video")
+                    : i == 2 ? filter.equals("image") : filter.equals("audio");
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(15));
+            g.setColor(on ? 0xFF2A3A5C : 0x222A3A5C);
+            chips[i].setBackground(g);
+            chips[i].setTextColor(on ? Color.WHITE : 0xFF8FA3BF);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    // ================= data gathering =================
+
+    private void refresh() {
+        items.clear();
+        collectMediaStore(items);
+        collectSaf(items);
+        Collections.sort(items, (a, b) -> Long.compare(b.ts, a.ts));
+        render();
+    }
+
+    /** API 29+: one query per collection, filtered by the app's folder. */
+    private void collectMediaStore(List<MediaItem> out) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            String sel = "relative_path LIKE ?";
+            String[] args = {"%VideoSaver%"};
+            Uri[] collections = {android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI};
+            String[] proj = {android.provider.MediaStore.MediaColumns._ID,
+                    android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                    android.provider.MediaStore.MediaColumns.SIZE,
+                    android.provider.MediaStore.MediaColumns.DATE_MODIFIED,
+                    android.provider.MediaStore.MediaColumns.MIME_TYPE};
+            for (Uri col : collections) {
+                android.database.Cursor c = null;
+                try {
+                    c = getContentResolver().query(col, proj, sel, args,
+                            android.provider.MediaStore.MediaColumns.DATE_MODIFIED + " DESC");
+                    while (c != null && c.moveToNext()) {
+                        long id = c.getLong(0);
+                        out.add(new MediaItem(
+                                android.content.ContentUris.withAppendedId(col, id),
+                                c.getString(1) == null ? "(بدون اسم)" : c.getString(1),
+                                c.getLong(2), c.getLong(3) * 1000L, c.getString(4), false));
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (c != null) c.close();
+                }
+            }
+        } else {
+            // pre-29: the app's own public folders, scanned directly
+            String[][] dirs = {{Environment.DIRECTORY_MOVIES, null},
+                    {Environment.DIRECTORY_PICTURES, null},
+                    {Environment.DIRECTORY_MUSIC, null}};
+            for (String[] d : dirs) {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(d[0]), "VideoSaver");
+                File[] fs = dir.listFiles();
+                if (fs == null) continue;
+                for (File f : fs) {
+                    if (!f.isFile()) continue;
+                    out.add(new MediaItem(Uri.fromFile(f), f.getName(), f.length(),
+                            f.lastModified(), guessMime(f.getName()), false));
+                }
+            }
+        }
+    }
+
+    /** v3.7 save-folder: its children appear too, wherever the folder lives. */
+    private void collectSaf(List<MediaItem> out) {
+        String tree = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getString("saf_tree", "");
+        if (tree.length() == 0) return;
+        try {
+            Uri treeUri = Uri.parse(tree);
+            String docId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId);
+            String[] proj = {DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE};
+            android.database.Cursor c = null;
+            try {
+                c = getContentResolver().query(kids, proj, null, null, null);
+                while (c != null && c.moveToNext()) {
+                    String mime = c.getString(4);
+                    if (mime == null || mime.equals(DocumentsContract.Document.MIME_TYPE_DIR)) continue;
+                    long ts = c.getLong(3);
+                    if (ts > 0 && ts < 1_000_000_000_000L) ts *= 1000L;
+                    Uri doc = DocumentsContract.buildDocumentUriUsingTree(treeUri, c.getString(1));
+                    out.add(new MediaItem(doc,
+                            c.getString(0) == null ? "(بدون اسم)" : c.getString(0),
+                            c.getLong(2), ts, mime, true));
+                }
+            } finally {
+                if (c != null) c.close();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // ================= rendering =================
+
+    private void render() {
+        llList.removeAllViews();
+        List<MediaItem> shown = new ArrayList<>();
+        long total = 0;
+        for (MediaItem it : items) {
+            if (matches(it)) { shown.add(it); total += it.size; }
+        }
+        java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
+                "dd/MM/yyyy HH:mm", java.util.Locale.getDefault());
+        tvCount.setText(shown.size() + " ملف — الحجم الكلي "
+                + (total >= 1073741824L
+                ? String.format(java.util.Locale.US, "%.1f GB", total / 1073741824.0)
+                : String.format(java.util.Locale.US, "%.1f MB", total / 1048576.0)));
+        if (shown.isEmpty()) {
+            TextView empty = new TextView(this);
+            boolean saf = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                    .getString("saf_tree", "").length() > 0;
+            empty.setText(saf
+                    ? "لسه مفيش ملفات في الفلتر ده\nكل حاجة بتنزّلها من Boooo (ومن مجلدك المختار) هتظهر هنا تلقائيًا"
+                    : "لسه مفيش ملفات في الفلتر ده\nكل حاجة بتنزّلها من Boooo هتظهر هنا تلقائيًا");
+            empty.setTextColor(0xFF5A6B85);
+            empty.setTextSize(13);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(48), 0, dp(48));
+            llList.addView(empty);
+            return;
+        }
+        for (MediaItem it : shown) llList.addView(row(it, df));
+    }
+
+    private boolean matches(MediaItem it) {
+        String m = it.mime == null ? "" : it.mime;
+        if (filter.equals("video")) return m.startsWith("video");
+        if (filter.equals("image")) return m.startsWith("image");
+        if (filter.equals("audio")) return m.startsWith("audio");
+        return true;
+    }
+
+    private View row(MediaItem it, java.text.SimpleDateFormat df) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBackgroundResource(R.drawable.bg_glass);
+        r.setPadding(dp(10), dp(9), dp(6), dp(9));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(6);
+        r.setLayoutParams(rlp);
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        info.setLayoutParams(ilp);
+
+        TextView name = new TextView(this);
+        name.setText(emoji(it.mime) + " " + it.name);
+        name.setTextColor(0xFFDCE7F5);
+        name.setTextSize(13);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        info.addView(name);
+
+        TextView meta = new TextView(this);
+        meta.setText(fmtMB(it.size) + " • " + df.format(new java.util.Date(it.ts))
+                + (it.saf ? " • مجلدك المختار" : ""));
+        meta.setTextColor(0xFF8FA3BF);
+        meta.setTextSize(11);
+        meta.setPadding(0, dp(2), 0, 0);
+        info.addView(meta);
+        r.addView(info);
+
+        TextView del = new TextView(this);
+        del.setText("✕");
+        del.setTextSize(13);
+        del.setTextColor(0xFFF87171);
+        del.setPadding(dp(10), dp(6), dp(10), dp(6));
+        del.setOnClickListener(v -> confirmDelete(it));
+        r.addView(del);
+
+        r.setOnClickListener(v -> open(it));
+        r.setOnLongClickListener(v -> { share(it); return true; });
+        return r;
+    }
+
+    // ================= actions =================
+
+    private void open(MediaItem it) {
+        try {
+            Intent o = new Intent(Intent.ACTION_VIEW);
+            o.setDataAndType(it.uri, it.mime == null ? guessMime(it.name) : it.mime);
+            o.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(o);
+        } catch (Exception e) {
+            toast("مفيش تطبيق يشغل النوع ده");
+        }
+    }
+
+    private void share(MediaItem it) {
+        try {
+            Intent s = new Intent(Intent.ACTION_SEND);
+            s.setType(it.mime == null ? guessMime(it.name) : it.mime);
+            s.putExtra(Intent.EXTRA_STREAM, it.uri);
+            s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(s, "مشاركة الملف"));
+        } catch (Exception e) {
+            toast("تعذر فتح المشاركة");
+        }
+    }
+
+    private void confirmDelete(MediaItem it) {
+        new AlertDialog.Builder(this)
+                .setTitle("مسح الملف؟")
+                .setMessage(it.name + "\n\nهيتمسح من الجهاز نهائيًا — مش بس من القايمة")
+                .setPositiveButton("امسح", (d, w) -> doDelete(it))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void doDelete(MediaItem it) {
+        try {
+            if (it.saf) {
+                DocumentsContract.deleteDocument(getContentResolver(), it.uri);
+            } else {
+                getContentResolver().delete(it.uri, null, null);
+            }
+            toast("الملف اتمسح من الجهاز");
+            refresh();
+        } catch (Exception e) {
+            toast("تعذر المسح — نظامك مانع حذف الملف ده");
+        }
+    }
+
+    // ================= helpers =================
+
+    private String emoji(String mime) {
+        String m = mime == null ? "" : mime;
+        if (m.startsWith("video")) return "🎬";
+        if (m.startsWith("image")) return "🖼";
+        if (m.startsWith("audio")) return "🎵";
+        return "📄";
+    }
+
+    private String guessMime(String s) {
+        s = s.toLowerCase();
+        if (s.endsWith(".jpg") || s.endsWith(".jpeg")) return "image/jpeg";
+        if (s.endsWith(".png")) return "image/png";
+        if (s.endsWith(".webp")) return "image/webp";
+        if (s.endsWith(".gif")) return "image/gif";
+        if (s.endsWith(".m4a")) return "audio/mp4";
+        if (s.endsWith(".mp3")) return "audio/mpeg";
+        if (s.endsWith(".mpd") || s.endsWith(".txt")) return "text/plain";
+        return "video/mp4";
+    }
+
+    private String fmtMB(long b) {
+        if (b <= 0) return "—";
+        if (b >= 1073741824L)
+            return String.format(java.util.Locale.US, "%.1f GB", b / 1073741824.0);
+        return String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+}
