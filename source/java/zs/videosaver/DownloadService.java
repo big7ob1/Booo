@@ -65,6 +65,7 @@ public class DownloadService extends Service {
     private long savedBytes = 0;
     private String savedKindLabel = "فيديو";
     private boolean hevcWarn = false;
+    private File transcoded = null;
     private String jobPlat = null;
     private String jobSrcUrl = null;
     private android.os.PowerManager.WakeLock wl = null;
@@ -460,6 +461,7 @@ public class DownloadService extends Service {
         savedCount = 0;
         savedBytes = 0;
         hevcWarn = false;
+        transcoded = null;
         for (int i = 0; i < urls.size() && !cancelled; i++) {
             String suffix = multi ? String.format(Locale.US, "_%02d", i + 1) : "";
             File tmp = new File(getCacheDir(), "boooo_" + System.currentTimeMillis() + "_" + i);
@@ -482,10 +484,16 @@ public class DownloadService extends Service {
                     throw new InvalidMediaException("المصدر رجّع صورة بدل الفيديو — بنجرب مصدر تاني");
                 }
                 validateFile(tmp, head, kind, acceptHevc);
+                if (transcoded != null) { // v3.7: the H.264 copy replaces the HEVC one
+                    use = transcoded;
+                    head = readHead(use);
+                    kind = classifyBytes(head);
+                }
                 // v3.6: fragmented downloads (styp/msdh brand) confuse gallery
                 // players and WhatsApp — repack into one clean progressive MP4
                 String brand = new String(head, 8, 4, java.nio.charset.StandardCharsets.US_ASCII);
-                if (kind.equals("mp4") && (brand.startsWith("styp") || brand.startsWith("msdh"))) {
+                if (transcoded == null && kind.equals("mp4")
+                        && (brand.startsWith("styp") || brand.startsWith("msdh"))) {
                     try {
                         File fixed = remuxToProgressive(tmp);
                         if (fixed != null && fixed.length() > 4096
@@ -622,9 +630,23 @@ public class DownloadService extends Service {
                 if (!acceptHevc) {
                     throw new InvalidMediaException("الفيديو بصيغة H.265 مش متوافقة مع واتساب — بنجرب مصدر تاني");
                 }
-                // v3.6: every source is HEVC and this was the last try — a
-                // gallery-quality save beats failing outright
-                hevcWarn = true;
+                // v3.7: last cycle — try a REAL transcode to H.264 first.
+                // Success = WhatsApp plays it. Any failure keeps the
+                // save-with-warning path so the download is never lost.
+                transcoded = null;
+                if (Transcoder.canTranscode()) {
+                    try {
+                        File conv = Transcoder.toH264(f, frac -> {
+                            int pct = Math.round(frac * 100f);
+                            updateNotif("جاري تحويل الفيديو لصيغة واتساب… " + pct + "%", 0);
+                        });
+                        if (conv != null && conv.length() > 4096
+                                && classifyBytes(readHead(conv)).equals("mp4")) {
+                            transcoded = conv;
+                        } else if (conv != null) conv.delete();
+                    } catch (Exception tx) { /* warn path below */ }
+                }
+                if (transcoded == null) hevcWarn = true;
             }
         } else if (kind.equals("jpg")) {
             if (head.length < 3) throw new InvalidMediaException("الصورة نزلت تالفة — بنجرب مصدر تاني");
@@ -670,6 +692,16 @@ public class DownloadService extends Service {
     /** Videos land in Movies/VideoSaver, images in Pictures, audio in Music. */
     private void publish(File tmp, String name, String mime, String kind) throws Exception {
         lastPublished = null;
+        // v3.7: a user-chosen save folder (SAF) wins when set; any failure
+        // falls back to the gallery path below
+        String tree = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getString("saf_tree", "");
+        if (tree.length() > 0) {
+            try {
+                lastPublished = publishSaf(tmp, name, mime, tree);
+                return;
+            } catch (Exception e) { /* fall back to the gallery */ }
+        }
         boolean image = kind.equals("jpg") || kind.equals("png") || kind.equals("webp") || kind.equals("gif");
         boolean audio = kind.equals("m4a") || kind.equals("mp3");
         String sub = image ? Environment.DIRECTORY_PICTURES
@@ -718,6 +750,30 @@ public class DownloadService extends Service {
             MediaScannerConnection.scanFile(this, new String[]{f.getAbsolutePath()},
                     new String[]{mime}, null);
             lastPublished = Uri.fromFile(f);
+        }
+    }
+
+    /** v3.7: writes into the user-chosen SAF folder when one is set. */
+    private Uri publishSaf(File tmp, String name, String mime, String treeStr) throws Exception {
+        android.net.Uri treeUri = android.net.Uri.parse(treeStr);
+        android.net.Uri dirUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                treeUri, android.provider.DocumentsContract.getTreeDocumentId(treeUri));
+        android.net.Uri doc = android.provider.DocumentsContract.createDocument(
+                getContentResolver(), dirUri, mime, name);
+        if (doc == null) throw new Exception("تعذر إنشاء الملف في المجلد المختار");
+        try {
+            InputStream in = new FileInputStream(tmp);
+            OutputStream os = getContentResolver().openOutputStream(doc, "w");
+            if (os == null) throw new Exception("تعذر فتح الملف للكتابة");
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            in.close();
+            os.close();
+            return doc;
+        } catch (Exception e) {
+            try { getContentResolver().delete(doc, null, null); } catch (Exception ignored) {}
+            throw e;
         }
     }
 
