@@ -41,10 +41,11 @@ public class MainActivity extends Activity {
             String msg = i.getStringExtra(DownloadService.EXTRA_MSG);
             String uri = i.getStringExtra(DownloadService.EXTRA_URI);
             String plat = i.getStringExtra(DownloadService.EXTRA_PLAT);
+            String src = i.getStringExtra(DownloadService.EXTRA_SRC_URL);
             if ("done".equals(st)) {
                 tvStatus.setText("تم: " + msg);
                 tvStatus.setTextColor(0xFF34D399);
-                addHistory(msg, uri, plat);
+                addHistory(msg, uri, plat, src);
                 refreshStats();
             } else if ("fail".equals(st)) {
                 tvStatus.setText("فشل: " + msg);
@@ -87,6 +88,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnBrowser).setOnClickListener(v ->
                 startActivity(new Intent(this, BrowserActivity.class)));
         findViewById(R.id.btnClearHist).setOnClickListener(v -> clearHistory());
+        findViewById(R.id.btnSearchHist).setOnClickListener(v -> searchHistory());
 
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
@@ -249,7 +251,7 @@ public class MainActivity extends Activity {
         return "•";
     }
 
-    private void addHistory(String msg, String uri, String plat) {
+    private void addHistory(String msg, String uri, String plat, String srcUrl) {
         try {
             org.json.JSONArray old = new org.json.JSONArray(sp.getString("history", "[]"));
             int max = sp.getInt("hist_max", 1) == 0 ? 10 : sp.getInt("hist_max", 1) == 1 ? 25 : 50;
@@ -258,6 +260,7 @@ public class MainActivity extends Activity {
             e.put("msg", msg);
             e.put("uri", uri == null ? "" : uri);
             e.put("plat", plat == null ? "" : plat);
+            e.put("url", srcUrl == null ? "" : srcUrl); // v3.5: re-download needs the source
             e.put("ts", System.currentTimeMillis());
             out.put(e);
             for (int i = 0; i < old.length() && i < max - 1; i++) {
@@ -337,27 +340,32 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * v3.4 history rows: each download is a card — tap opens the file,
-     * long-press shares that exact file, ✕ deletes the entry, and the header
-     * carries a "مسح" chip that wipes the whole log (files stay on disk).
+     * v3.5 history rows: tap opens the file, long-press shares that exact
+     * file, ↻ re-downloads from the source link, ✕ deletes the entry, 🔎
+     * filters by text and the "مسح" chip wipes the whole log (files stay on
+     * disk).
      */
+    private String histFilter = "";
+
     private void refreshHistory() {
         try {
             org.json.JSONArray arr = new org.json.JSONArray(sp.getString("history", "[]"));
             llHistory.removeAllViews();
-            if (arr.length() == 0) {
-                histHeader.setVisibility(View.GONE);
-                llHistory.setVisibility(View.GONE);
-                return;
-            }
+            int shown = 0;
             java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
                     "HH:mm dd/MM", java.util.Locale.getDefault());
+            String f = histFilter.toLowerCase();
             for (int i = 0; i < arr.length(); i++) {
                 final org.json.JSONObject e = arr.optJSONObject(i);
                 if (e == null) continue;
+                String hay = (e.optString("msg", "") + " " + e.optString("url", "")
+                        + " " + e.optString("plat", "")).toLowerCase();
+                if (f.length() > 0 && !hay.contains(f)) continue;
+                shown++;
                 final Uri target = Uri.parse(e.optString("uri", ""));
                 boolean openable = target.toString().startsWith("content")
                         || target.toString().startsWith("file");
+                final String srcUrl = e.optString("url", "");
                 android.widget.LinearLayout row = new android.widget.LinearLayout(this);
                 row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
                 row.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -367,7 +375,7 @@ public class MainActivity extends Activity {
                         new android.widget.LinearLayout.LayoutParams(
                                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) rlp.topMargin = dp(6);
+                if (shown > 1) rlp.topMargin = dp(6);
                 row.setLayoutParams(rlp);
 
                 TextView main = new TextView(this);
@@ -408,12 +416,35 @@ public class MainActivity extends Activity {
                 }
                 row.addView(main);
 
+                // v3.5: ↻ re-download from the stored source link
+                if (srcUrl != null && srcUrl.startsWith("http")) {
+                    TextView redl = new TextView(this);
+                    android.widget.LinearLayout.LayoutParams rlp2 =
+                            new android.widget.LinearLayout.LayoutParams(
+                                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                    rlp2.leftMargin = dp(6);
+                    redl.setLayoutParams(rlp2);
+                    redl.setText("↻");
+                    redl.setTextSize(14);
+                    redl.setTextColor(0xFF9FC2FF);
+                    redl.setPadding(dp(6), dp(4), dp(6), dp(4));
+                    redl.setOnClickListener(v -> {
+                        Intent di = new Intent(this, DownloadService.class)
+                                .putExtra(DownloadService.EXTRA_URL, srcUrl);
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(di);
+                        else startService(di);
+                        toast("بدأ تحميل جديد من نفس الرابط");
+                    });
+                    row.addView(redl);
+                }
+
                 TextView del = new TextView(this);
                 android.widget.LinearLayout.LayoutParams dlp =
                         new android.widget.LinearLayout.LayoutParams(
                                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-                dlp.leftMargin = dp(8);
+                dlp.leftMargin = dp(4);
                 del.setLayoutParams(dlp);
                 del.setText("✕");
                 del.setTextSize(13);
@@ -425,6 +456,11 @@ public class MainActivity extends Activity {
                 });
                 row.addView(del);
                 llHistory.addView(row);
+            }
+            if (shown == 0) {
+                histHeader.setVisibility(View.GONE);
+                llHistory.setVisibility(View.GONE);
+                return;
             }
             histHeader.setVisibility(View.VISIBLE);
             llHistory.setVisibility(View.VISIBLE);
@@ -463,8 +499,34 @@ public class MainActivity extends Activity {
 
     private void clearHistory() {
         sp.edit().putString("history", "[]").apply();
+        histFilter = "";
         refreshHistory();
         toast("السجل اتمسح — الملفات نفسها لسه على الجهاز");
+    }
+
+    /** v3.5: 🔎 filters history rows by any word in the message or link. */
+    private void searchHistory() {
+        android.widget.EditText in = new android.widget.EditText(this);
+        in.setHint("اكتب كلمة — مثلاً تيك توك أو mp3");
+        in.setTextColor(0xFFDCE7F5);
+        in.setHintTextColor(0xFF5A6B85);
+        in.setText(histFilter);
+        in.setSelection(in.getText().length());
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(8), dp(18), dp(4));
+        box.addView(in);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("بحث في السجل")
+                .setView(box)
+                .setPositiveButton("فلتر", (d, w) -> {
+                    histFilter = in.getText().toString().trim();
+                    refreshHistory();
+                    toast(histFilter.length() == 0
+                            ? "عرض كل العناصر" : "فلتر: " + histFilter);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void refreshIconRow() {
