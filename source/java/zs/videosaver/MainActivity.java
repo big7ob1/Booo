@@ -87,6 +87,9 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnAudio).setOnClickListener(v -> startAudioFromMain());
         findViewById(R.id.btnBrowser).setOnClickListener(v ->
                 startActivity(new Intent(this, BrowserActivity.class)));
+        // v3.8: the media library — reads MediaStore + the SAF save folder
+        findViewById(R.id.btnLibrary).setOnClickListener(v ->
+                startActivity(new Intent(this, LibraryActivity.class)));
         findViewById(R.id.btnClearHist).setOnClickListener(v -> clearHistory());
         findViewById(R.id.btnSearchHist).setOnClickListener(v -> searchHistory());
 
