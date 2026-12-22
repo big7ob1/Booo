@@ -30,10 +30,10 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 18, "3.6"
-CHANGELOG = ("الإصلاحات الحقيقية: إنستجرام بيجيب الفيديو الحقيقي مش الصورة حتى في "
-             "الكاروسيل، ملفات H.265 بتتحفظ بتحذير بدل الفشل، الملفات المجزأة (styp) "
-             "بتتعاد حزمتها MP4 نضيفة، وجلسات كوكيز حقيقية لكل منصة ضد الحجب.")
+VERSION_CODE, VERSION_NAME = 19, "3.7"
+CHANGELOG = ("التحويل الحقيقي والمزيد: فيديو H.265 بيتحول فعلًا لـH.264 (واتساب بيشغله "
+             "من غير تحذير)، مجلد حفظ تختاره بنفسك، محرك سيرفرات وسيط صحي يرتب المضيفين "
+             "الأصحاء أولًا.")
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
                   "test_update_protocol.py", "gh_upload_updates.py"]
