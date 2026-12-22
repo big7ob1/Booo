@@ -70,7 +70,7 @@ public class DownloadService extends Service {
 
     /** Pending downloads — tapping "تنزيل" while busy queues instead of rejecting. */
     private static final java.util.List<String[]> QUEUE = new java.util.ArrayList<>();
-    private static final int QUEUE_MAX = 3;
+    private static final int QUEUE_MAX = 5;
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -222,6 +222,7 @@ public class DownloadService extends Service {
         Extractors.applyPrefs(this); // pace / watermark / filename settings live here
         jobPlat = LinkDetector.detect(pageUrl).name();
         try {
+            enforceNetworkPref();
             LinkDetector.Platform p = LinkDetector.detect(pageUrl);
             String key = Extractors.chainKey(p);
             broadcast("start", "جاري تحليل الرابط…", null);
@@ -707,6 +708,30 @@ public class DownloadService extends Service {
         return done - offset;
     }
 
+    /**
+     * Wi-Fi-only setting (v3.4): when enabled, jobs on metered connections
+     * (mobile data / hotspots) refuse politely instead of burning the quota.
+     */
+    private void enforceNetworkPref() throws Exception {
+        android.content.SharedPreferences sp =
+                getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
+        if (sp.getInt("wifi_only", 0) != 1) return;
+        android.net.ConnectivityManager cm =
+                (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (cm == null) return;
+        android.net.Network n = cm.getActiveNetwork();
+        if (n == null) throw new Exception("مفيش اتصال بالإنترنت أصلًا");
+        android.net.NetworkCapabilities cap = cm.getNetworkCapabilities(n);
+        if (cap == null || !cap.hasCapability(
+                android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            throw new Exception("الاتصال مش مستقر — افحص النت وجرب تاني");
+        }
+        boolean metered = !cap.hasCapability(
+                android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        if (metered) throw new Exception(
+                "خيار «Wi-Fi فقط» شغال — وصّل بالواي فاي أو اقفل الخيار من الإعدادات");
+    }
+
     private void doneNotif(Uri uri) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
@@ -723,6 +748,8 @@ public class DownloadService extends Service {
             PendingIntent openPi = PendingIntent.getActivity(this, 1001, open,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.setContentIntent(openPi);
+            // v3.4: an explicit open button next to the share one
+            b.addAction(0, "فتح", openPi);
             // auto-open setting: the open activity comes up right after saving
             android.content.SharedPreferences sp =
                     getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
