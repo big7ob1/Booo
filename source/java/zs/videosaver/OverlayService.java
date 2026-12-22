@@ -736,7 +736,10 @@ public class OverlayService extends Service {
         return BitmapFactory.decodeByteArray(data, 0, data.length, o2);
     }
 
-    private void collapsePanel() {
+    /** v3.8: removes the panel without re-showing the bubble — the teardown
+     * half of collapsePanel, safe to call from onDestroy (re-adding a view
+     * while the service dies leaked the window on some devices). */
+    private void teardownPanel() {
         probeGen++;
         selectedUrl = null;
         selectedRef = null;
@@ -750,6 +753,10 @@ public class OverlayService extends Service {
             panel = null;
         }
         panelOpen = false;
+    }
+
+    private void collapsePanel() {
+        teardownPanel();
         showBubbleRoot();
     }
 
@@ -788,8 +795,10 @@ public class OverlayService extends Service {
     public void onDestroy() {
         running = false;
         try { unregisterReceiver(stateRx); } catch (Exception ignored) {}
+        // v3.8: panel first, bubble second — and nothing is re-added here
+        // (collapsePanel used to resurrect the bubble during teardown)
+        try { teardownPanel(); } catch (Exception ignored) {}
         try { removeBubbleRoot(); } catch (Exception ignored) {}
-        try { collapsePanel(); } catch (Exception ignored) {}
         super.onDestroy();
     }
 }
