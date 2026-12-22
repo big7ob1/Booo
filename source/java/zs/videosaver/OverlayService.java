@@ -470,17 +470,28 @@ public class OverlayService extends Service {
     }
 
     private void startFromPanel(EditText et) {
-        String url = et.getText().toString().trim();
-        if (url.length() == 0) {
+        String text = et.getText().toString().trim();
+        if (text.length() == 0) {
             Toast.makeText(this, "الصق الرابط الأول", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (LinkDetector.detect(url) == LinkDetector.Platform.UNKNOWN) {
-            Toast.makeText(this, "الرابط غير مدعوم — " + LinkDetector.supportedList(),
+        // v3.4 batch mode — same as the main screen: queue every link found
+        java.util.List<String> urls = LinkDetector.allUrls(text);
+        int started = 0, unsupported = 0;
+        for (String u : urls) {
+            if (LinkDetector.detect(u) == LinkDetector.Platform.UNKNOWN) { unsupported++; continue; }
+            startDownload(u);
+            started++;
+        }
+        if (started == 0) {
+            Toast.makeText(this, "الروابط غير مدعومة — " + LinkDetector.supportedList(),
                     Toast.LENGTH_SHORT).show();
             return;
         }
-        startDownload(url);
+        if (started > 1) Toast.makeText(this,
+                started + " روابط دخلت الطابور ✓", Toast.LENGTH_SHORT).show();
+        if (unsupported > 0) Toast.makeText(this,
+                unsupported + " رابط غير مدعوم اتتجاهل", Toast.LENGTH_SHORT).show();
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(et.getWindowToken(), 0);
         collapsePanel();
