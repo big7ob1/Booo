@@ -83,19 +83,89 @@ public final class HttpUtil {
         } catch (Exception ignored) {}
     }
 
-    /** Cookie header for this URL's own host — null when the jar is empty. */
+    // ================= webview session bridge (v3.8) =================
+    // The built-in browser keeps its own cookie store. When the user logs into
+    // Instagram (or any platform) inside Boooo, those login cookies are now
+    // merged into every extractor request for that host — private posts start
+    // working with zero manual steps. Nothing is persisted anywhere new: the
+    // cookies stay in the WebView's own store, exactly like a real browser.
+
+    /** Flipped on by BrowserActivity — avoids waking the WebView provider from
+     * a background thread when the browser was never opened. */
+    public static volatile boolean webviewReady = false;
+
+    /** The WebView's own cookie string for this URL, or null. */
+    public static String webviewCookiesFor(String urlStr) {
+        if (!webviewReady) return null;
+        try {
+            return android.webkit.CookieManager.getInstance().getCookie(urlStr);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void putPair(java.util.LinkedHashMap<String, String> into, String pair) {
+        int eq = pair.indexOf('=');
+        if (eq > 0 && eq < pair.length() - 1) {
+            into.put(pair.substring(0, eq).trim(), pair.substring(eq + 1).trim());
+        }
+    }
+
+    private static String joinJar(java.util.Map<String, String> all) {
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : all.entrySet()) {
+            if (b.length() > 0) b.append("; ");
+            b.append(e.getKey()).append('=').append(e.getValue());
+        }
+        return b.length() == 0 ? null : b.toString();
+    }
+
+    /**
+     * Cookie header for this URL: per-host jar + WebView login cookies.
+     * Login cookies win on conflicts — the session the user just created
+     * inside the built-in browser is the freshest one.
+     */
     public static String cookieHeader(String urlStr) {
         try {
+            java.util.LinkedHashMap<String, String> all = new java.util.LinkedHashMap<>();
             java.util.Map<String, String> jar = SESSIONS.get(hostKey(urlStr));
-            if (jar == null || jar.isEmpty()) return null;
-            StringBuilder b = new StringBuilder();
-            for (java.util.Map.Entry<String, String> e : jar.entrySet()) {
-                if (b.length() > 0) b.append("; ");
-                b.append(e.getKey()).append('=').append(e.getValue());
+            if (jar != null) all.putAll(jar);
+            String wv = webviewCookiesFor(urlStr);
+            if (wv != null) {
+                for (String p : wv.split(";\\s*")) putPair(all, p);
             }
-            return b.toString();
+            return joinJar(all);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /**
+     * Adds WebView-only cookies to an explicit cookie header built by a
+     * caller (challenge cookies, device ids). Existing pairs win — the
+     * extractor's own session params are authoritative — the WebView only
+     * contributes what is missing (sessionid, ds_user_id, …).
+     */
+    public static String mergeWebViewCookies(String urlStr, String existing) {
+        String wv = webviewCookiesFor(urlStr);
+        if (wv == null || wv.length() == 0) return existing;
+        try {
+            java.util.LinkedHashMap<String, String> have = new java.util.LinkedHashMap<>();
+            if (existing != null) {
+                for (String p : existing.split(";\\s*")) putPair(have, p);
+            }
+            StringBuilder b = new StringBuilder(existing == null ? "" : existing);
+            for (String p : wv.split(";\\s*")) {
+                int eq = p.indexOf('=');
+                if (eq <= 0) continue;
+                String name = p.substring(0, eq).trim();
+                if (have.containsKey(name)) continue;
+                if (b.length() > 0) b.append("; ");
+                b.append(p.trim());
+            }
+            return b.length() == 0 ? existing : b.toString();
+        } catch (Exception e) {
+            return existing;
         }
     }
 
