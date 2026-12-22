@@ -6,7 +6,8 @@ import java.util.regex.Pattern;
 /** Detects the platform of a pasted/shared video link and extracts ids. */
 public final class LinkDetector {
     public enum Platform {
-        TIKTOK, TWITTER, INSTAGRAM, FACEBOOK, VIMEO, PINTEREST, REDDIT, LIKEE, UNKNOWN
+        TIKTOK, TWITTER, INSTAGRAM, FACEBOOK, VIMEO, PINTEREST, REDDIT, LIKEE,
+        STREAMABLE, TUMBLR, DIRECT, UNKNOWN
     }
 
     private static final Pattern P_STATUS = Pattern.compile("/status(?:es)?/(\\d+)");
@@ -33,6 +34,11 @@ public final class LinkDetector {
         // v3.4: reddit / likee join the chain
         if (u.contains("reddit.com") || u.contains("redd.it")) return Platform.REDDIT;
         if (u.contains("likee.video") || u.contains("l.likee.video")) return Platform.LIKEE;
+        // v3.5: streamable / tumblr join the chain
+        if (u.contains("streamable.com")) return Platform.STREAMABLE;
+        if (u.contains("tumblr.com")) return Platform.TUMBLR;
+        // v3.5: any direct audio file link downloads as audio, no platform needed
+        if (u.matches(".*\\.(mp3|m4a|wav|ogg)(\\?.*)?$")) return Platform.DIRECT;
         return Platform.UNKNOWN;
     }
 
@@ -47,13 +53,17 @@ public final class LinkDetector {
             case PINTEREST: return "📌";
             case REDDIT: return "🔴";
             case LIKEE: return "💚";
+            case STREAMABLE: return "▶️";
+            case TUMBLR: return "🌀";
+            case DIRECT: return "🎧";
             default: return "•";
         }
     }
 
     /** All supported platforms in one line — settings + share text use it. */
     public static String supportedList() {
-        return "تيك توك، تويتر/X، انستجرام، فيسبوك، فيميو، بينترست، ريدت، لايك";
+        return "تيك توك، تويتر/X، انستجرام، فيسبوك، فيميو، بينترست، ريدت، لايك، "
+                + "ستريمابل، تمبلر + أي رابط صوتي مباشر";
     }
 
     private static final Pattern P_URL_ANY = Pattern.compile(
@@ -107,6 +117,9 @@ public final class LinkDetector {
             case PINTEREST: return "بينترست";
             case REDDIT: return "ريدت";
             case LIKEE: return "لايك";
+            case STREAMABLE: return "ستريمابل";
+            case TUMBLR: return "تمبلر";
+            case DIRECT: return "رابط صوتي";
             default: return "";
         }
     }
