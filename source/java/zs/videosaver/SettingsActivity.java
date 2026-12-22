@@ -345,6 +345,14 @@ public class SettingsActivity extends Activity {
                 } catch (Exception e) {
                     sb.append("فشل الفحص: ").append(e.getMessage()).append('\n');
                 }
+                // v3.8: the locally stored crash (if any) rides along — the
+                // support chat then shows exactly what broke on this device
+                String crash = App.lastCrash(this);
+                if (crash != null) {
+                    sb.append("\n---- آخر عطل مسجل (بيتمسح لما يتنسخ تقرير جديد) ----\n")
+                            .append(crash).append('\n');
+                    App.clearCrash(this);
+                }
                 String report = sb.toString();
                 android.content.ClipboardManager clm =
                         (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -372,8 +380,22 @@ public class SettingsActivity extends Activity {
         rs.setTextSize(14);
         rs.setPadding(0, dp(12), 0, 0);
         rs.setOnClickListener(v -> {
-            getSp().edit().clear().apply();
-            Toast.makeText(this, "اترجعت للإعدادات الافتراضية", Toast.LENGTH_SHORT).show();
+            // v3.8: reset restores SETTINGS only — history, stats, the bubble
+            // position and the chosen save folder are user data and survive
+            java.util.Set<String> keep = new java.util.HashSet<>(java.util.Arrays.asList(
+                    "history", "total_dl", "total_bytes", "pos_x", "pos_y", "saf_tree"));
+            android.content.SharedPreferences.Editor ed = getSp().edit().clear();
+            for (java.util.Map.Entry<String, ?> e : getSp().getAll().entrySet()) {
+                if (!keep.contains(e.getKey())) continue;
+                Object val = e.getValue();
+                if (val instanceof Boolean) ed.putBoolean(e.getKey(), (Boolean) val);
+                else if (val instanceof Integer) ed.putInt(e.getKey(), (Integer) val);
+                else if (val instanceof Long) ed.putLong(e.getKey(), (Long) val);
+                else if (val instanceof Float) ed.putFloat(e.getKey(), (Float) val);
+                else ed.putString(e.getKey(), String.valueOf(val));
+            }
+            ed.apply();
+            Toast.makeText(this, "الإعدادات اترجعت للوضع الافتراضي — سجلك وإحصائياتك وملفاتك زي ما هي", Toast.LENGTH_SHORT).show();
             Extractors.applyPrefs(this);
             sendApply();
             recreate();
@@ -386,6 +408,12 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v3.8 — جلسة متصفحك بتنفع: سجّل دخولك لأي منصة جوه متصفح Boooo وجلسة الدخول ")
+                .append("بتتستخدم تلقائيًا في التحميلات — المنشورات الخاصة تشتغل من غير أي خطوة ")
+                .append("يدوية. مكتبة «ملفاتي» بتعرض كل اللي نزلته حتى لو السجل اتمسح (فلاترة ")
+                .append("بالنوع، مشاركة، مسح). الطابور بيتحفظ لو النظام قفل الخدمة، إصلاح تسريب ")
+                .append("نافذة الزر العائم، إعادة الضبط بقت بتسيب سجلك وملفاتك، وأي عطل بيتبنا ")
+                .append("محليًا ويطلع في تقرير التشخيص\n\n");
         sb.append("v3.7.1 — مراجعة شاملة للتطبيق كله أصلحت: شريط تقدم حقيقي أثناء ")
                 .append("التحويل، التقاط كل كوكيز الجلسات (كان الأول بس بيتبنا)، وتقرير ")
                 .append("التشخيص يعرض رقم النسخة الصحيح\n\n");
