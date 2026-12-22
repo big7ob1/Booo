@@ -1278,28 +1278,33 @@ public final class Extractors {
      */
     private static VideoInfo cobaltWeb(String igUrl) throws Exception {
         Exception last = new Exception("بدون سيرفر وسيط");
-        // reels/IGTV are videos by definition — ask cobalt for the video even
-        // inside carousels, otherwise "auto" can hand back the first image
-        String mode = igUrl.contains("/reel") || igUrl.contains("/tv/") ? "video" : "auto";
-        for (String host : COBALT_HOSTS) {
-            try {
-                Map<String, String> h = new HashMap<>();
-                h.put("Accept", "application/json");
-                h.put("Content-Type", "application/json");
-                String body = HttpUtil.postForm(host, UA_DESKTOP, h,
-                        "{\"url\":" + JSONObject.quote(igUrl) + ",\"downloadMode\":\"" + mode + "\"}");
-                JSONObject j = new JSONObject(body);
-                String st = j.optString("status", "");
-                if ("tunnel".equals(st) || "redirect".equals(st)) {
-                    String u = j.optString("url", "");
-                    if (isBlank(u)) throw new Exception("سيرفر بدون رابط");
-                    if (u.startsWith("/")) u = host + u.substring(1);
-                    return new VideoInfo(u, "", "https://www.instagram.com/");
+        // v3.6: /p/ posts try video mode FIRST — a carousel video must never
+        // come back as its poster image. Auto only runs as a fallback for
+        // photo-only posts, where video mode legitimately errors.
+        String[] modes = igUrl.contains("/reel") || igUrl.contains("/tv/")
+                ? new String[]{"video"} : new String[]{"video", "auto"};
+        for (String mode : modes) {
+            for (String host : COBALT_HOSTS) {
+                try {
+                    Map<String, String> h = new HashMap<>();
+                    h.put("Accept", "application/json");
+                    h.put("Content-Type", "application/json");
+                    String body = HttpUtil.postForm(host, UA_DESKTOP, h,
+                            "{\"url\":" + JSONObject.quote(igUrl)
+                                    + ",\"downloadMode\":\"" + mode + "\"}");
+                    JSONObject j = new JSONObject(body);
+                    String st = j.optString("status", "");
+                    if ("tunnel".equals(st) || "redirect".equals(st)) {
+                        String u = j.optString("url", "");
+                        if (isBlank(u)) throw new Exception("سيرفر بدون رابط");
+                        if (u.startsWith("/")) u = host + u.substring(1);
+                        return new VideoInfo(u, "", "https://www.instagram.com/");
+                    }
+                    JSONObject err = j.optJSONObject("error");
+                    throw new Exception("سيرفر وسيط: " + (err == null ? st : err.optString("code", st)));
+                } catch (Exception e) {
+                    last = e;
                 }
-                JSONObject err = j.optJSONObject("error");
-                throw new Exception("سيرفر وسيط: " + (err == null ? st : err.optString("code", st)));
-            } catch (Exception e) {
-                last = e;
             }
         }
         throw last;
@@ -2000,6 +2005,7 @@ public final class Extractors {
         int code;
         try { code = c.getResponseCode(); }
         catch (Exception e) { c.disconnect(); throw new Exception("تعذر الاتصال"); }
+        HttpUtil.storeCookies(url, c); // v3.6: keep the session warm for next hits
         if (code == 429) {
             String ra = c.getHeaderField("Retry-After");
             c.disconnect();
