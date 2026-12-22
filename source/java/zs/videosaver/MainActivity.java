@@ -27,7 +27,9 @@ public class MainActivity extends Activity {
     private static final int[] BG_SEL = {R.drawable.bg_icon_selected, R.drawable.bg_icon_normal};
 
     private EditText etLink;
-    private TextView tvStatus, tvOpacity, tvHistory, tvHistoryTitle, tvPlatHint;
+    private TextView tvStatus, tvOpacity, tvPlatHint;
+    private android.widget.LinearLayout llHistory, histHeader;
+    private TextView tvHistoryTitle;
     private ImageView[] iconViews = new ImageView[4];
     private SeekBar sbOpacity;
     private Switch swEdge;
@@ -65,8 +67,9 @@ public class MainActivity extends Activity {
         etLink = findViewById(R.id.etLink);
         tvStatus = findViewById(R.id.tvStatus);
         tvOpacity = findViewById(R.id.tvOpacity);
-        tvHistory = findViewById(R.id.tvHistory);
         tvHistoryTitle = findViewById(R.id.tvHistoryTitle);
+        llHistory = findViewById(R.id.llHistory);
+        histHeader = findViewById(R.id.histHeader);
         tvPlatHint = findViewById(R.id.tvPlatHint);
         iconViews[0] = findViewById(R.id.ivIcon1);
         iconViews[1] = findViewById(R.id.ivIcon2);
@@ -83,6 +86,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnAudio).setOnClickListener(v -> startAudioFromMain());
         findViewById(R.id.btnBrowser).setOnClickListener(v ->
                 startActivity(new Intent(this, BrowserActivity.class)));
+        findViewById(R.id.btnClearHist).setOnClickListener(v -> clearHistory());
 
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
@@ -105,7 +109,7 @@ public class MainActivity extends Activity {
         });
         findViewById(R.id.btnOpenLast).setOnClickListener(v -> openLastFile());
         findViewById(R.id.btnEye).setOnClickListener(v -> {
-            boolean show = tvHistory.getVisibility() != View.VISIBLE
+            boolean show = histHeader.getVisibility() != View.VISIBLE
                     || tvHistoryTitleHidden();
             showHistory(show);
         });
@@ -273,8 +277,8 @@ public class MainActivity extends Activity {
         if (show) {
             refreshHistory();
         } else {
-            tvHistory.setVisibility(View.GONE);
-            tvHistoryTitle.setVisibility(View.GONE);
+            histHeader.setVisibility(View.GONE);
+            llHistory.setVisibility(View.GONE);
             toast("السجل مخفي");
         }
     }
@@ -332,68 +336,98 @@ public class MainActivity extends Activity {
         });
     }
 
+    /**
+     * v3.4 history rows: each download is a card — tap opens the file,
+     * long-press shares that exact file, ✕ deletes the entry, and the header
+     * carries a "مسح" chip that wipes the whole log (files stay on disk).
+     */
     private void refreshHistory() {
         try {
             org.json.JSONArray arr = new org.json.JSONArray(sp.getString("history", "[]"));
+            llHistory.removeAllViews();
             if (arr.length() == 0) {
-                tvHistory.setVisibility(View.GONE);
-                tvHistoryTitle.setVisibility(View.GONE);
+                histHeader.setVisibility(View.GONE);
+                llHistory.setVisibility(View.GONE);
                 return;
             }
-            java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("HH:mm dd/MM", java.util.Locale.getDefault());
-            // every entry opens its file on tap; long-press shares the newest one
-            StringBuilder sb = new StringBuilder();
-            final java.util.List<Uri> uris = new java.util.ArrayList<>();
-            java.util.List<Integer> spans = new java.util.ArrayList<>();
+            java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
+                    "HH:mm dd/MM", java.util.Locale.getDefault());
             for (int i = 0; i < arr.length(); i++) {
-                org.json.JSONObject e = arr.optJSONObject(i);
+                final org.json.JSONObject e = arr.optJSONObject(i);
                 if (e == null) continue;
-                spans.add(sb.length());
-                sb.append(platEmoji(e.optString("plat", ""))).append(' ')
-                        .append(df.format(new java.util.Date(e.optLong("ts"))))
-                        .append(" — ").append(e.optString("msg", ""));
-                String u = e.optString("uri", "");
-                if (u.startsWith("content") || u.startsWith("file")) uris.add(Uri.parse(u));
-                sb.append('\n');
-            }
-            android.text.SpannableString ss = new android.text.SpannableString(sb.toString());
-            for (int i = 0; i < spans.size(); i++) {
-                final Uri target = i < uris.size() ? uris.get(i) : null;
-                final int lineStart = spans.get(i);
-                final int lineEnd = i + 1 < spans.size() ? spans.get(i + 1) : sb.length();
-                if (target == null) continue;
-                ss.setSpan(new android.text.style.ClickableSpan() {
-                    @Override public void onClick(View widget) {
+                final Uri target = Uri.parse(e.optString("uri", ""));
+                boolean openable = target.toString().startsWith("content")
+                        || target.toString().startsWith("file");
+                android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setBackgroundResource(R.drawable.bg_glass);
+                row.setPadding(dp(10), dp(8), dp(6), dp(8));
+                android.widget.LinearLayout.LayoutParams rlp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rlp.topMargin = dp(6);
+                row.setLayoutParams(rlp);
+
+                TextView main = new TextView(this);
+                main.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                        0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                main.setTextSize(12);
+                main.setTextColor(0xFF8FA3BF);
+                String line = platEmoji(e.optString("plat", "")) + " "
+                        + df.format(new java.util.Date(e.optLong("ts")))
+                        + " — " + e.optString("msg", "");
+                main.setText(line);
+                main.setMaxLines(2);
+                main.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                if (openable) {
+                    main.setOnClickListener(v -> {
                         try {
                             Intent open = new Intent(Intent.ACTION_VIEW);
                             open.setDataAndType(target, guessMime(target.toString()));
-                            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    | Intent.FLAG_ACTIVITY_NEW_TASK);
                             startActivity(open);
                         } catch (Exception ex) {
                             toast("تعذر فتح الملف");
                         }
-                    }
-                }, lineStart, lineEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            tvHistory.setText(ss);
-            tvHistory.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-            if (!uris.isEmpty()) {
-                final Uri newest = uris.get(0);
-                tvHistory.setOnLongClickListener(v -> {
-                    try {
-                        Intent share = new Intent(Intent.ACTION_SEND);
-                        share.setType(guessMime(newest.toString()));
-                        share.putExtra(Intent.EXTRA_STREAM, newest);
-                        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        startActivity(Intent.createChooser(share, "مشاركة آخر ملف"));
-                    } catch (Exception ex) {
-                        toast("تعذر فتح المشاركة");
-                    }
-                    return true;
+                    });
+                    main.setOnLongClickListener(v -> {
+                        try {
+                            Intent share = new Intent(Intent.ACTION_SEND);
+                            share.setType(guessMime(target.toString()));
+                            share.putExtra(Intent.EXTRA_STREAM, target);
+                            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(share, "مشاركة الملف"));
+                        } catch (Exception ex) {
+                            toast("تعذر فتح المشاركة");
+                        }
+                        return true;
+                    });
+                }
+                row.addView(main);
+
+                TextView del = new TextView(this);
+                android.widget.LinearLayout.LayoutParams dlp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                dlp.leftMargin = dp(8);
+                del.setLayoutParams(dlp);
+                del.setText("✕");
+                del.setTextSize(13);
+                del.setTextColor(0xFFF87171);
+                del.setPadding(dp(6), dp(4), dp(6), dp(4));
+                del.setOnClickListener(v -> {
+                    deleteHistory(e.optLong("ts", 0));
+                    toast("اتمسحت من السجل");
                 });
+                row.addView(del);
+                llHistory.addView(row);
             }
-            tvHistory.setVisibility(View.VISIBLE);
-            tvHistoryTitle.setVisibility(View.VISIBLE);
+            histHeader.setVisibility(View.VISIBLE);
+            llHistory.setVisibility(View.VISIBLE);
         } catch (Exception ignored) {}
     }
 
@@ -406,6 +440,31 @@ public class MainActivity extends Activity {
         if (s.contains(".m4a")) return "audio/mp4";
         if (s.contains(".mp3")) return "audio/mpeg";
         return "video/mp4";
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** Removes one history entry by timestamp — the file itself stays on disk. */
+    private void deleteHistory(long ts) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(sp.getString("history", "[]"));
+            org.json.JSONArray out = new org.json.JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject e = arr.optJSONObject(i);
+                if (e == null || e.optLong("ts", 0) == ts) continue;
+                out.put(e);
+            }
+            sp.edit().putString("history", out.toString()).apply();
+            refreshHistory();
+        } catch (Exception ignored) {}
+    }
+
+    private void clearHistory() {
+        sp.edit().putString("history", "[]").apply();
+        refreshHistory();
+        toast("السجل اتمسح — الملفات نفسها لسه على الجهاز");
     }
 
     private void refreshIconRow() {
@@ -456,19 +515,26 @@ public class MainActivity extends Activity {
             toast("الصق الرابط الأول");
             return;
         }
-        // share sheets wrap the URL in titles/text — pull the link itself out
-        String url = LinkDetector.cleanUrl(raw);
-        LinkDetector.Platform p = LinkDetector.detect(url);
-        if (p == LinkDetector.Platform.UNKNOWN) {
+        // v3.4 batch mode: every link inside the pasted text gets queued
+        java.util.List<String> urls = LinkDetector.allUrls(raw);
+        int started = 0, unsupported = 0;
+        for (String u : urls) {
+            if (LinkDetector.detect(u) == LinkDetector.Platform.UNKNOWN) { unsupported++; continue; }
+            if (!u.equals(raw)) etLink.setText(u);
+            Intent i = new Intent(this, DownloadService.class)
+                    .putExtra(DownloadService.EXTRA_URL, u);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+            else startService(i);
+            started++;
+        }
+        if (started == 0) {
             toast("مدعوم حاليًا: " + LinkDetector.supportedList());
             return;
         }
-        if (!url.equals(raw)) etLink.setText(url);
-        tvStatus.setText("بدأ التحميل من " + LinkDetector.platformName(p) + "…");
-        Intent i = new Intent(this, DownloadService.class)
-                .putExtra(DownloadService.EXTRA_URL, url);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-        else startService(i);
+        tvStatus.setText(started == 1
+                ? "بدأ التحميل من " + LinkDetector.platformName(LinkDetector.detect(urls.get(0))) + "…"
+                : started + " روابط دخلت الطابور ✓ هتتنزل ورا بعض");
+        if (unsupported > 0) toast(unsupported + " رابط من منصة غير مدعومة اتتجاهل");
         etLink.setText("");
         tvPlatHint.setVisibility(View.GONE);
     }
