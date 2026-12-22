@@ -50,6 +50,55 @@ public final class HttpUtil {
 
     private HttpUtil() {}
 
+    // ================= session layer (v3.6 anti-block gen 3) =================
+    // Per-host cookie jar: platforms that hand out a session cookie on the
+    // first page keep receiving it on every later request — exactly like a
+    // real browser, which is what passes many "are you a bot" gates. Cookies
+    // never cross hosts, and the jar lives in memory only.
+    private static final java.util.Map<String, java.util.Map<String, String>> SESSIONS =
+            new java.util.HashMap<>();
+
+    private static String hostKey(String urlStr) {
+        try { return new URL(urlStr).getHost(); } catch (Exception e) { return ""; }
+    }
+
+    /** Merges every Set-Cookie header from a response into that host's jar. */
+    public static void storeCookies(String urlStr, HttpURLConnection c) {
+        try {
+            String host = hostKey(urlStr);
+            if (host.length() == 0) return;
+            java.util.Map<String, String> jar = SESSIONS.get(host);
+            if (jar == null) { jar = new java.util.HashMap<>(); SESSIONS.put(host, jar); }
+            for (java.util.Map.Entry<String, java.util.List<String>> e
+                    : c.getHeaderFields().entrySet()) {
+                String name = e.getKey() == null ? "" : e.getKey();
+                if (!"set-cookie".equalsIgnoreCase(name) || e.getValue() == null) continue;
+                for (String raw : e.getValue()) {
+                    if (raw == null) continue;
+                    String pair = raw.split(";", 2)[0].trim();
+                    int eq = pair.indexOf('=');
+                    if (eq > 0) jar.put(pair.substring(0, eq).trim(), pair.substring(eq + 1).trim());
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Cookie header for this URL's own host — null when the jar is empty. */
+    public static String cookieHeader(String urlStr) {
+        try {
+            java.util.Map<String, String> jar = SESSIONS.get(hostKey(urlStr));
+            if (jar == null || jar.isEmpty()) return null;
+            StringBuilder b = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : jar.entrySet()) {
+                if (b.length() > 0) b.append("; ");
+                b.append(e.getKey()).append('=').append(e.getValue());
+            }
+            return b.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public static HttpURLConnection open(String urlStr, String ua, int timeoutMs) throws Exception {
         URL url = new URL(urlStr);
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
@@ -59,6 +108,8 @@ public final class HttpUtil {
         if (ua != null) c.setRequestProperty("User-Agent", ua);
         c.setRequestProperty("Accept", "*/*");
         c.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+        String ck = cookieHeader(urlStr); // v3.6: session continuity per host
+        if (ck != null) c.setRequestProperty("Cookie", ck);
         return c;
     }
 
@@ -73,6 +124,7 @@ public final class HttpUtil {
                 try { c.disconnect(); } catch (Exception ignored) {}
                 throw new Exception("فشل الاتصال بالخادم");
             }
+            storeCookies(current, c);
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = c.getHeaderField("Location");
                 c.disconnect();
