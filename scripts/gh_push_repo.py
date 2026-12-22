@@ -30,10 +30,10 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 15, "3.3"
-CHANGELOG = ("دفعة المنصات والصوت: فيسبوك وفيميو وبينترست انضموا، استخراج الصوت MP3 "
-             "بزر جديد، متصفح مدمج بزر تحميل ذكي، طبيب الشبكة في الإعدادات، وتدوير "
-             "هويات المتصفح لمضاد الحجب.")
+VERSION_CODE, VERSION_NAME = 16, "3.4"
+CHANGELOG = ("دفعة الطابور والتشخيص: ريدت ولايك انضموا (8 منصات)، تحميل عدة روابط مرة "
+             "واحدة في طابور 5، زر فتح في إشعار النجاح، Wi-Fi فقط، 3 ثيمات جديدة، نسخ "
+             "تقرير التشخيص، وسجل قابل للحذف والمشاركة.")
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
                   "test_update_protocol.py", "gh_upload_updates.py"]
