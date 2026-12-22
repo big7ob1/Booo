@@ -78,6 +78,64 @@ public class DownloadService extends Service {
     private static final java.util.List<String[]> QUEUE = new java.util.ArrayList<>();
     private static final int QUEUE_MAX = 5;
 
+    // ================= queue persistence (v3.8) =================
+    // START_NOT_STICKY means the system may kill this service under pressure;
+    // without a persisted copy the waiting links died with the process. The
+    // queue is rewritten after every add/dequeue/clear and resumes on the next
+    // start (within 30 minutes — stale links are dropped).
+
+    private void persistQueue() {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            synchronized (QUEUE) {
+                for (String[] j : QUEUE) {
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("u", j[0]);
+                    o.put("d", j[1]);
+                    o.put("r", j[2]);
+                    o.put("a", j[3]);
+                    arr.put(o);
+                }
+            }
+            getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
+                    .putString("queue_sav", arr.toString())
+                    .putLong("queue_ts", System.currentTimeMillis())
+                    .apply();
+        } catch (Exception ignored) {}
+    }
+
+    private void restoreQueue() {
+        try {
+            if (!QUEUE.isEmpty()) return;
+            android.content.SharedPreferences sp =
+                    getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
+            String s = sp.getString("queue_sav", "");
+            if (s.length() == 0) return;
+            if (System.currentTimeMillis() - sp.getLong("queue_ts", 0) > 30 * 60_000L) {
+                sp.edit().remove("queue_sav").apply();
+                return;
+            }
+            org.json.JSONArray arr = new org.json.JSONArray(s);
+            int restored = 0;
+            synchronized (QUEUE) {
+                for (int i = 0; i < arr.length() && QUEUE.size() < QUEUE_MAX; i++) {
+                    org.json.JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String u = o.optString("u", "");
+                    if (u.startsWith("http")) {
+                        QUEUE.add(new String[]{u, o.optString("d", ""),
+                                o.optString("r", ""), o.optString("a", "0")});
+                        restored++;
+                    }
+                }
+            }
+            sp.edit().remove("queue_sav").apply();
+            if (restored > 0) {
+                broadcast("start", "رجّعنا " + restored + " من الطابور المحفوظ ✓", null);
+            }
+        } catch (Exception ignored) {}
+    }
+
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override
@@ -87,6 +145,7 @@ public class DownloadService extends Service {
         if (intent != null && ACTION_CANCEL.equals(intent.getAction())) {
             cancelled = true;
             synchronized (QUEUE) { QUEUE.clear(); }
+            persistQueue();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -120,6 +179,7 @@ public class DownloadService extends Service {
                         fAudio ? "1" : "0"});
             }
             if (queued) {
+                persistQueue();
                 broadcast("start", "التحميل دخل الطابور — هيبدأ أول ما الحالي يخلص", null);
                 updateNotif("في طابور: تحميل جديد في الانتظار…", -1);
             } else {
@@ -129,6 +189,9 @@ public class DownloadService extends Service {
             return START_NOT_STICKY;
         }
         cancelled = false;
+        // v3.8: a queue that survived a service kill (system pressure) resumes
+        // right after the link that just arrived
+        restoreQueue();
         worker = new Thread(() -> {
             String[] job = new String[]{fUrl,
                     fDirect == null ? "" : fDirect, fRef == null ? "" : fRef,
@@ -137,6 +200,7 @@ public class DownloadService extends Service {
                 runJob(job[0], job[1].length() > 0 ? job[1] : null,
                         job[2].length() > 0 ? job[2] : null, "1".equals(job[3]));
                 synchronized (QUEUE) { job = QUEUE.isEmpty() ? null : QUEUE.remove(0); }
+                persistQueue();
             }
             if (!cancelled) {
                 stopForeground(true);
@@ -294,8 +358,15 @@ public class DownloadService extends Service {
                             .putLong("total_bytes", stats.getLong("total_bytes", 0) + savedBytes).apply();
                     doneNotif(saved);
                     if (hevcWarn) {
-                        broadcast("done", "اتحفظ بصيغة H.265 — واتساب مش هيشغله لكن الجاليري والويفر "
-                                + "هيشغلوه (ده أحسن مصدر متاح)", saved == null ? null : saved.toString());
+                        // v3.8: the wording knows where the file actually lives
+                        boolean saf = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                .getString("saf_tree", "").length() > 0;
+                        broadcast("done", saf
+                                ? "اتحفظ بصيغة H.265 في مجلدك المختار — واتساب مش هيشغله، "
+                                + "افتحه بمشغل زي VLC أو MX Player"
+                                : "اتحفظ بصيغة H.265 — واتساب مش هيشغله لكن الجاليري والويفر "
+                                + "هيشغلوه (ده أحسن مصدر متاح)",
+                                saved == null ? null : saved.toString());
                     } else {
                         broadcast("done", doneText(), saved == null ? null : saved.toString());
                     }
