@@ -638,7 +638,7 @@ public class DownloadService extends Service {
                     try {
                         File conv = Transcoder.toH264(f, frac -> {
                             int pct = Math.round(frac * 100f);
-                            updateNotif("جاري تحويل الفيديو لصيغة واتساب… " + pct + "%", 0);
+                            updateNotif("جاري تحويل الفيديو لصيغة واتساب… " + pct + "%", pct);
                         });
                         if (conv != null && conv.length() > 4096
                                 && classifyBytes(readHead(conv)).equals("mp4")) {
