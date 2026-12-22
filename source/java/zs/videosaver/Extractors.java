@@ -240,6 +240,8 @@ public final class Extractors {
         if (p == LinkDetector.Platform.FACEBOOK) return facebook(url, ctx);
         if (p == LinkDetector.Platform.VIMEO) return vimeo(url, ctx);
         if (p == LinkDetector.Platform.PINTEREST) return pinterest(url, ctx);
+        if (p == LinkDetector.Platform.REDDIT) return reddit(url, ctx);
+        if (p == LinkDetector.Platform.LIKEE) return likee(url, ctx);
         throw new Exception("المنصة غير مدعومة — " + LinkDetector.supportedList() + " فقط");
     }
 
@@ -251,6 +253,8 @@ public final class Extractors {
             case FACEBOOK: return "facebook";
             case VIMEO: return "vimeo";
             case PINTEREST: return "pinterest";
+            case REDDIT: return "reddit";
+            case LIKEE: return "likee";
             default: return "unknown";
         }
     }
@@ -2257,7 +2261,149 @@ public final class Extractors {
         return new VideoInfo(u, ogTitle(html), "https://www.pinterest.com/");
     }
 
-    // ---------------------------- Network doctor (v3.3) ----------------------------
+    // ---------------------------- Reddit (v3.4) ----------------------------
+
+    /**
+     * Reddit public posts: the .json suffix on any post URL returns the full
+     * media tree with no auth. GIF posts expose a silent MP4 variant, images
+     * resolve to i.redd.it, and v.redd.it videos download their fallback MP4
+     * (the platform splits audio into HLS — the file is video-only; the title
+     * carries a note so the user knows before sharing).
+     */
+    private static VideoInfo reddit(String url, Context ctx) throws Exception {
+        final String full = url.startsWith("http") ? url : "https://" + url;
+        return runChain(ctx, "reddit",
+                new Backend("rd-json", () -> redditViaJson(full, false)),
+                new Backend("rd-relay", () -> redditViaJson(full, true)));
+    }
+
+    private static VideoInfo redditViaJson(String postUrl, boolean viaRelay) throws Exception {
+        Matcher m = java.util.regex.Pattern.compile(
+                "reddit\\.com/(?:r/[^/]+/)?comments/([A-Za-z0-9]+)").matcher(postUrl);
+        if (!m.find()) {
+            // v.redd.it short link → resolve to the comments page first
+            HttpUtil.FetchResult rr = HttpUtil.get(postUrl, HttpUtil.rotateUa("reddit"));
+            if (rr != null && rr.finalUrl != null) m.reset(rr.finalUrl);
+            if (!m.find()) throw new Exception("مش لاقي رقم البوست في رابط ريدت");
+        }
+        String jsonUrl = "https://www.reddit.com/comments/" + m.group(1) + ".json?raw_json=1";
+        String body;
+        if (viaRelay) {
+            HttpUtil.FetchResult r = HttpUtil.getRelayed(jsonUrl, HttpUtil.rotateUa("reddit"),
+                    null, quietMode("reddit"));
+            body = r.text();
+        } else {
+            body = HttpUtil.getString(jsonUrl, HttpUtil.rotateUa("reddit"));
+        }
+        JSONArray arr = new JSONArray(body);
+        JSONObject post = arr.optJSONObject(0).optJSONObject("data")
+                .optJSONArray("children").optJSONObject(0).optJSONObject("data");
+        if (post == null) throw new Exception("رد ريدت بدون بيانات");
+        String title = post.optString("title", "");
+        JSONObject media = post.optJSONObject("media");
+        JSONObject secure = post.optJSONObject("secure_media");
+        JSONObject rv = null;
+        if (media != null && media.has("reddit_video")) rv = media.optJSONObject("reddit_video");
+        if (rv == null && secure != null && secure.has("reddit_video")) rv = secure.optJSONObject("reddit_video");
+        if (rv == null && post.optJSONObject("crosspost_parent_list") != null
+                && post.optJSONArray("crosspost_parent_list").length() > 0) {
+            JSONObject xp = post.optJSONArray("crosspost_parent_list").optJSONObject(0);
+            JSONObject xm = xp == null ? null : xp.optJSONObject("secure_media");
+            if (xm != null && xm.has("reddit_video")) rv = xm.optJSONObject("reddit_video");
+        }
+        // 1) video posts: fallback MP4 (video-only track — honest note in title)
+        if (rv != null) {
+            String fu = rv.optString("fallback_url", "");
+            if (!isBlank(fu)) {
+                return new VideoInfo(fu, title + " (فيديو ريدت بدون صوت)", "https://www.reddit.com/");
+            }
+        }
+        // 2) gallery / single image / gif variants
+        String best = null;
+        JSONObject pm = post.optJSONObject("media_metadata");
+        if (pm != null) {
+            for (java.util.Iterator<String> it = pm.keys(); it.hasNext() && isBlank(best); ) {
+                JSONObject item = pm.optJSONObject(it.next());
+                JSONObject sv = item == null ? null : item.optJSONObject("s");
+                if (sv == null) continue;
+                String cand = sv.optString("gif", "");
+                if (isBlank(cand)) cand = sv.optString("mp4", "");
+                if (isBlank(cand)) cand = sv.optString("u", "");
+                if (!isBlank(cand)) best = cand.replace("&amp;", "&");
+            }
+        }
+        if (isBlank(best)) {
+            JSONObject preview = post.optJSONObject("preview");
+            JSONArray imgs = preview == null ? null : preview.optJSONArray("images");
+            if (imgs != null && imgs.length() > 0) {
+                JSONObject img = imgs.optJSONObject(0);
+                JSONObject variants = img == null ? null : img.optJSONObject("variants");
+                JSONObject gif = variants == null ? null : variants.optJSONObject("gif");
+                JSONObject mp4v = variants == null ? null : variants.optJSONObject("mp4");
+                if (gif != null) best = gif.optJSONObject("source").optString("url", "");
+                if (isBlank(best) && mp4v != null) best = mp4v.optJSONObject("source").optString("url", "");
+                if (isBlank(best) && img != null) {
+                    best = img.optJSONObject("source").optString("url", "");
+                }
+            }
+        }
+        if (isBlank(best)) best = post.optString("url_overridden_by_dest", "");
+        if (isBlank(best)) throw new Exception("البوست مش فيه وسائط قابلة للتحميل");
+        if (best.endsWith(".gif")) return new VideoInfo(best.replace(".gif", ".mp4"),
+                title, "https://www.reddit.com/");
+        return new VideoInfo(best, title, "https://www.reddit.com/");
+    }
+
+    // ---------------------------- Likee (v3.4) ----------------------------
+
+    /**
+     * Likee public videos: the page's postPanel JSON carries videoUrl /
+     * video_url entries on likee.video CDN — best-effort scrape with UA
+     * rotation and the relay layer as backup.
+     */
+    private static VideoInfo likee(String url, Context ctx) throws Exception {
+        final String full = normalizeLikee(url);
+        return runChain(ctx, "likee",
+                new Backend("lk-html", () ->
+                        likeeFromHtml(fetchWithHeaders(full, HttpUtil.rotateUa("likee"),
+                                singleHeader("referer", "https://likee.video/")), full)),
+                new Backend("lk-relay", () -> {
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(full, UA_FBHIT, null,
+                            quietMode("likee"));
+                    return likeeFromHtml(r.text(), r.finalUrl);
+                }));
+    }
+
+    /** likee short links (l.likee.video) → the canonical likee.video page. */
+    private static String normalizeLikee(String url) {
+        if (url == null) return url;
+        String u = url.startsWith("http") ? url : "https://" + url;
+        try {
+            HttpUtil.FetchResult r = HttpUtil.get(u, HttpUtil.rotateUa("likee"));
+            if (r != null && r.finalUrl != null && r.finalUrl.contains("likee")) return r.finalUrl;
+        } catch (Exception ignored) {}
+        return u;
+    }
+
+    private static VideoInfo likeeFromHtml(String html, String pageUrl) throws Exception {
+        if (isBlank(html)) throw new Exception("صفحة لايك فاضية");
+        String u = null;
+        Matcher m = java.util.regex.Pattern.compile(
+                "\"videoUrl\"\\s*:\\s*\"([^\"]+)\"").matcher(html);
+        if (m.find()) u = unescapeJson(m.group(1));
+        if (isBlank(u)) {
+            m = java.util.regex.Pattern.compile(
+                    "\"video_url\"\\s*:\\s*\"([^\"]+)\"").matcher(html);
+            if (m.find()) u = unescapeJson(m.group(1));
+        }
+        if (isBlank(u)) { m = P_OG_VIDEO_SECURE.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) { m = P_OG_VIDEO.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) u = firstMp4In(html);
+        if (isBlank(u)) throw new Exception("فشل الاستخراج من لايك — اتأكد إن الفيديو عام");
+        return new VideoInfo(u, ogTitle(html), "https://likee.video/");
+    }
+
+    // ---------------------------- Network doctor (v3.3, extended v3.4) ----------------------------
 
     /**
      * Lightweight reachability check per platform + the relay layer — one HTTP
@@ -2270,7 +2416,9 @@ public final class Extractors {
                 "انستجرام|https://www.instagram.com/",
                 "فيسبوك|https://mbasic.facebook.com/",
                 "فيميو|https://vimeo.com/",
-                "بينترست|https://www.pinterest.com/"
+                "بينترست|https://www.pinterest.com/",
+                "ريدت|https://www.reddit.com/",
+                "لايك|https://likee.video/"
         };
         String[] out = new String[hosts.length + 1];
         for (int i = 0; i < hosts.length; i++) {
