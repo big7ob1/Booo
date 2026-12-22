@@ -48,6 +48,9 @@ public class SettingsActivity extends Activity {
     private File pendingInstall;
     private boolean checking;
 
+    // v3.7: save folder (SAF) card state
+    private TextView safNote;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -260,6 +263,16 @@ public class SettingsActivity extends Activity {
                 + " • هويات متصفح متدورة: " + HttpUtil.uaPoolSize() + " — " + st));
         root.addView(cHp);
 
+        // v3.7: save folder card
+        LinearLayout cSaf = card(cardColor(), 16);
+        cSaf.addView(title("📂 مجلد الحفظ", 16, true));
+        safNote = note(getSp().getString("saf_tree", "").length() == 0
+                ? "افتراضي: المعرض (Pictures/Movies/VideoSaver) — اضغط لاختيار مجلد خاص"
+                : "بيتحفظ في مجلد مختار — اضغط للتغيير أو الرجوع للمعرض");
+        cSaf.addView(safNote);
+        cSaf.setOnClickListener(v -> showSaveFolderDialog());
+        root.addView(cSaf);
+
         // v3.3: network doctor — per-platform reachability probe
         LinearLayout cDoc = card(cardColor(), 16);
         cDoc.addView(title("🩺 طبيب الشبكة", 16, true));
@@ -372,6 +385,9 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v3.7 — التحويل الحقيقي والمزيد: فيديو H.265 بيتحول فعلًا لـH.264 (واتساب ")
+                .append("بيشغله من غير تحذير)، مجلد حفظ تختاره بنفسك، محرك سيرفرات وسيط صحي ")
+                .append("يرتب المضيفين الأصحاء أولًا\n\n");
         sb.append("v3.6 — دفعة الإصلاحات الحقيقية: إنستجرام بيقطع الفيديو الحقيقي مش الصورة ")
                 .append("حتى في الكاروسيل، ملفات H.265 بتتحفظ بتحذير بدل الفشل، الملفات المجزأة ")
                 .append("بتتفك وتتعاد حزمتها بصيغة MP4 نضيفة، وجلسات كوكيز حقيقية لكل منصة ضد الحجب\n\n");
@@ -455,6 +471,66 @@ public class SettingsActivity extends Activity {
                         .show();
             });
         }, "upd-check").start();
+    }
+
+    // ================= v3.7: save folder (SAF) =================
+
+    private void showSaveFolderDialog() {
+        String cur = getSp().getString("saf_tree", "");
+        if (cur.length() == 0) {
+            pickSaveFolder();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("مجلد الحفظ")
+                .setMessage("بيتحفظ حاليًا في مجلد مختار. تحب تغيّره ولا ترجع للمعرض؟")
+                .setPositiveButton("تغيير المجلد", (d, w) -> pickSaveFolder())
+                .setNegativeButton("رجوع للمعرض", (d, w) -> {
+                    getSp().edit().remove("saf_tree").apply();
+                    if (safNote != null) {
+                        safNote.setText("افتراضي: المعرض (Pictures/Movies/VideoSaver) — اضغط لاختيار مجلد خاص");
+                    }
+                    android.widget.Toast.makeText(this, "رجعنا للحفظ في المعرض ✓",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    private void pickSaveFolder() {
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            i.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(i, 9100);
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "الجهاز مش داعم اختيار مجلدات",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == 9100 && res == RESULT_OK && data != null && data.getData() != null) {
+            try {
+                android.net.Uri u = data.getData();
+                getContentResolver().takePersistableUriPermission(u,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                getSp().edit().putString("saf_tree", u.toString()).apply();
+                String nm = android.provider.DocumentsContract.getTreeDocumentId(u);
+                if (safNote != null) {
+                    safNote.setText("بيتحفظ في: " + nm + " — اضغط للتغيير أو الرجوع للمعرض");
+                }
+                android.widget.Toast.makeText(this,
+                        "هيتحفظ في المجلد المختار من دلوقتي ✓",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                android.widget.Toast.makeText(this, "تعذر تثبيت صلاحية المجلد",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     private void startDownload(UpdateChecker.ManifestInfo m) {
