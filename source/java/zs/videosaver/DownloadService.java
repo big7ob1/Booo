@@ -52,6 +52,8 @@ public class DownloadService extends Service {
     public static final String EXTRA_MSG = "msg";
     public static final String EXTRA_URI = "uri";
     public static final String EXTRA_PLAT = "plat";
+    /** v3.5: the source page URL rides along so history can re-download. */
+    public static final String EXTRA_SRC_URL = "src_url";
 
     private static final String CH_PROGRESS = "dl_progress";
     private static final String CH_ALERTS = "dl_alerts";
@@ -63,6 +65,8 @@ public class DownloadService extends Service {
     private long savedBytes = 0;
     private String savedKindLabel = "فيديو";
     private String jobPlat = null;
+    private String jobSrcUrl = null;
+    private android.os.PowerManager.WakeLock wl = null;
 
     /** Same link within 15s = accidental double tap — ignored, not re-downloaded. */
     private static String lastUrl = null;
@@ -117,7 +121,7 @@ public class DownloadService extends Service {
                 broadcast("start", "التحميل دخل الطابور — هيبدأ أول ما الحالي يخلص", null);
                 updateNotif("في طابور: تحميل جديد في الانتظار…", -1);
             } else {
-                alert(nm, "الطابور مليان (3) — استنى شوية وجرب تاني", null);
+                alert(nm, "الطابور مليان (" + QUEUE_MAX + ") — استنى شوية وجرب تاني", null);
                 broadcast("fail", "الطابور مليان، واحد في المرة", null);
             }
             return START_NOT_STICKY;
@@ -221,6 +225,17 @@ public class DownloadService extends Service {
     private void runJob(String pageUrl, String directUrl, String directRef, boolean audioOnly) {
         Extractors.applyPrefs(this); // pace / watermark / filename settings live here
         jobPlat = LinkDetector.detect(pageUrl).name();
+        jobSrcUrl = pageUrl;
+        // v3.5: keep the CPU awake for the whole download — screen-off Doze
+        // used to throttle long saves on battery-saver devices
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) {
+                wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Boooo:dl");
+                wl.setReferenceCounted(false);
+                wl.acquire(30 * 60 * 1000L);
+            }
+        } catch (Exception ignored) {}
         try {
             enforceNetworkPref();
             LinkDetector.Platform p = LinkDetector.detect(pageUrl);
@@ -230,7 +245,11 @@ public class DownloadService extends Service {
             Exception lastErr = null;
             for (int cycle = 1; cycle <= 3 && !cancelled; cycle++) {
                 Extractors.VideoInfo info;
-                if (audioOnly) {
+                if (p == LinkDetector.Platform.DIRECT) {
+                    // v3.5: the pasted link IS the media (mp3/m4a/wav/ogg)
+                    info = new Extractors.VideoInfo(pageUrl, "", null);
+                    info.kind = "audio";
+                } else if (audioOnly) {
                     // v3.3 audio path: resolve the post, then ride its sound track
                     info = resolveWithRetry(p, pageUrl, cycle == 1);
                     if (info.audioUrl == null || info.audioUrl.trim().length() == 0) {
@@ -258,7 +277,11 @@ public class DownloadService extends Service {
                 }
                 String baseName = makeFileName(info, pageUrl);
                 try {
-                    updateNotif("جاري التحميل… " + baseName, 0);
+                    // v3.5: show the real size up front — HEAD the CDN for Content-Length
+                    long psize = probeSize(info.url, info.referer);
+                    updateNotif("جاري التحميل" + (psize > 0 ? " (" + fmtMB(psize) + ")" : "")
+                            + "… " + baseName, 0);
+                    if (psize > 0) broadcast("start", "بدأ التحميل — الحجم " + fmtMB(psize), null);
                     Uri saved = downloadToGallery(info, baseName);
                     Extractors.clearBans(key);
                     if (cancelled) return;
@@ -287,6 +310,25 @@ public class DownloadService extends Service {
             String msg = friendly(e.getMessage(), LinkDetector.detect(pageUrl));
             alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE), msg, pageUrl);
             broadcast("fail", msg, null);
+        } finally {
+            if (wl != null) {
+                try { wl.release(); } catch (Exception ignored) {}
+                wl = null;
+            }
+        }
+    }
+
+    /** v3.5: Content-Length probe for the "(24MB)" line — 0 when unknown. */
+    private long probeSize(String url, String referer) {
+        try {
+            HttpURLConnection c = HttpUtil.open(url, HttpUtil.UA_MOBILE, 10000);
+            if (referer != null) c.setRequestProperty("Referer", referer);
+            c.setRequestMethod("HEAD");
+            long len = c.getContentLengthLong();
+            c.disconnect();
+            return len > 0 ? len : 0;
+        } catch (Exception e) {
+            return 0;
         }
     }
 
@@ -807,6 +849,7 @@ public class DownloadService extends Service {
         i.putExtra(EXTRA_MSG, msg);
         if (uri != null) i.putExtra(EXTRA_URI, uri);
         if (jobPlat != null) i.putExtra(EXTRA_PLAT, jobPlat);
+        if (jobSrcUrl != null) i.putExtra(EXTRA_SRC_URL, jobSrcUrl);
         sendBroadcast(i);
     }
 
