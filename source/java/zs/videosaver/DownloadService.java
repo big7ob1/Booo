@@ -64,6 +64,7 @@ public class DownloadService extends Service {
     private int savedCount = 0;
     private long savedBytes = 0;
     private String savedKindLabel = "فيديو";
+    private boolean hevcWarn = false;
     private String jobPlat = null;
     private String jobSrcUrl = null;
     private android.os.PowerManager.WakeLock wl = null;
@@ -222,8 +223,7 @@ public class DownloadService extends Service {
      * through a different source until one produces a valid file. An expired
      * signed URL (403/410) just re-resolves — no backend is banned.
      */
-    private void runJob(String pageUrl, String directUrl, String directRef, boolean audioOnly) {
-        Extractors.applyPrefs(this); // pace / watermark / filename settings live here
+    private void runJob(String pageUrl, String directUrl, String directRef, boolean audioOnly) {        Extractors.applyPrefs(this); // pace / watermark / filename settings live here
         jobPlat = LinkDetector.detect(pageUrl).name();
         jobSrcUrl = pageUrl;
         // v3.5: keep the CPU awake for the whole download — screen-off Doze
@@ -282,7 +282,9 @@ public class DownloadService extends Service {
                     updateNotif("جاري التحميل" + (psize > 0 ? " (" + fmtMB(psize) + ")" : "")
                             + "… " + baseName, 0);
                     if (psize > 0) broadcast("start", "بدأ التحميل — الحجم " + fmtMB(psize), null);
-                    Uri saved = downloadToGallery(info, baseName);
+                    // v3.6: on the final cycle an H.265 file is accepted with a
+                    // warning instead of failing the whole job
+                    Uri saved = downloadToGallery(info, baseName, cycle == 3);
                     Extractors.clearBans(key);
                     if (cancelled) return;
                     // session totals for the stats bento
@@ -290,7 +292,12 @@ public class DownloadService extends Service {
                     stats.edit().putLong("total_dl", stats.getLong("total_dl", 0) + savedCount)
                             .putLong("total_bytes", stats.getLong("total_bytes", 0) + savedBytes).apply();
                     doneNotif(saved);
-                    broadcast("done", doneText(), saved == null ? null : saved.toString());
+                    if (hevcWarn) {
+                        broadcast("done", "اتحفظ بصيغة H.265 — واتساب مش هيشغله لكن الجاليري والويفر "
+                                + "هيشغلوه (ده أحسن مصدر متاح)", saved == null ? null : saved.toString());
+                    } else {
+                        broadcast("done", doneText(), saved == null ? null : saved.toString());
+                    }
                     return; // worker loop stops the service when the queue drains
                 } catch (InvalidMediaException ime) {
                     lastErr = ime;
@@ -444,7 +451,7 @@ public class DownloadService extends Service {
      * a temp file, classifies the real content, validates it, then publishes it
      * under the correct name/MIME. Nothing invalid reaches the gallery.
      */
-    private Uri downloadToGallery(Extractors.VideoInfo info, String baseName) throws Exception {
+    private Uri downloadToGallery(Extractors.VideoInfo info, String baseName, boolean acceptHevc) throws Exception {
         List<String> urls = new ArrayList<>();
         urls.add(info.url);
         if ("image".equals(info.kind) && info.extraUrls != null) urls.addAll(info.extraUrls);
@@ -452,9 +459,11 @@ public class DownloadService extends Service {
         Uri first = null;
         savedCount = 0;
         savedBytes = 0;
+        hevcWarn = false;
         for (int i = 0; i < urls.size() && !cancelled; i++) {
             String suffix = multi ? String.format(Locale.US, "_%02d", i + 1) : "";
             File tmp = new File(getCacheDir(), "boooo_" + System.currentTimeMillis() + "_" + i);
+            File use = tmp; // may be swapped for the remuxed copy (v3.6)
             try {
                 savedBytes += robustPipeToFile(urls.get(i), info.referer, tmp);
                 byte[] head = readHead(tmp);
@@ -472,10 +481,22 @@ public class DownloadService extends Service {
                         && (kind.equals("jpg") || kind.equals("png") || kind.equals("webp") || kind.equals("gif"))) {
                     throw new InvalidMediaException("المصدر رجّع صورة بدل الفيديو — بنجرب مصدر تاني");
                 }
-                validateFile(tmp, head, kind);
+                validateFile(tmp, head, kind, acceptHevc);
+                // v3.6: fragmented downloads (styp/msdh brand) confuse gallery
+                // players and WhatsApp — repack into one clean progressive MP4
+                String brand = new String(head, 8, 4, java.nio.charset.StandardCharsets.US_ASCII);
+                if (kind.equals("mp4") && (brand.startsWith("styp") || brand.startsWith("msdh"))) {
+                    try {
+                        File fixed = remuxToProgressive(tmp);
+                        if (fixed != null && fixed.length() > 4096
+                                && classifyBytes(readHead(fixed)).equals("mp4")) {
+                            use = fixed;
+                        } else if (fixed != null) fixed.delete();
+                    } catch (Exception rx) { /* keep the original — it may still play */ }
+                }
                 String fname = baseName + suffix + extOf(kind);
                 if (i == 0) savedKindLabel = kindLabel(kind, urls.size());
-                publish(tmp, fname, mimeOf(kind), kind);
+                publish(use, fname, mimeOf(kind), kind);
                 savedCount++;
                 if (first == null) first = galleryUri(fname);
                 // photo posts: keep the caption next to the images
@@ -485,14 +506,83 @@ public class DownloadService extends Service {
                 }
             } finally {
                 tmp.delete();
+                if (use != tmp) use.delete();
             }
         }
         if (first == null) throw new Exception("cancelled");
         return first;
     }
 
-    private byte[] readHead(File f) throws Exception {
-        InputStream in = new FileInputStream(f);
+    // ============================ v3.6 WhatsApp compatibility ============================
+
+    /**
+     * Fragmented downloads (styp/msdh brands) confuse gallery players and
+     * WhatsApp. Copies the tracks into one clean progressive MP4 — codec
+     * untouched, only the container is rebuilt.
+     */
+    private File remuxToProgressive(File src) throws Exception {
+        android.media.MediaExtractor probe = new android.media.MediaExtractor();
+        try {
+            probe.setDataSource(src.getAbsolutePath());
+            android.media.MediaFormat vf = null, af = null;
+            for (int i = 0; i < probe.getTrackCount(); i++) {
+                android.media.MediaFormat fmt = probe.getTrackFormat(i);
+                String mime = fmt.getString(android.media.MediaFormat.KEY_MIME);
+                if (mime == null) continue;
+                if (mime.startsWith("video/") && vf == null) vf = fmt;
+                else if (mime.startsWith("audio/") && af == null) af = fmt;
+            }
+            if (vf == null) throw new Exception("مفيش مسار فيديو للتصليح");
+            File out = new File(src.getAbsolutePath() + ".fix");
+            android.media.MediaMuxer mux = new android.media.MediaMuxer(
+                    out.getAbsolutePath(),
+                    android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            try {
+                int vIdx = mux.addTrack(vf);
+                int aIdx = af != null ? mux.addTrack(af) : -1;
+                mux.start();
+                boolean any = copyTrack(src.getAbsolutePath(), "video/", vIdx, mux);
+                if (aIdx >= 0) copyTrack(src.getAbsolutePath(), "audio/", aIdx, mux);
+                if (!any) throw new Exception("فشل نسخ المسارات");
+                return out;
+            } finally {
+                try { mux.stop(); } catch (Exception ignored) {}
+                try { mux.release(); } catch (Exception ignored) {}
+            }
+        } finally {
+            try { probe.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** Streams one track into the muxer with a dedicated extractor. */
+    private boolean copyTrack(String path, String mimePrefix, int dstTrack,
+            android.media.MediaMuxer mux) throws Exception {
+        android.media.MediaExtractor ex = new android.media.MediaExtractor();
+        try {
+            ex.setDataSource(path);
+            int src = -1;
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                String mime = ex.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith(mimePrefix)) { src = i; break; }
+            }
+            if (src < 0) return false;
+            ex.selectTrack(src);
+            java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(1024 * 1024);
+            android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
+            while (true) {
+                int sz = ex.readSampleData(buf, 0);
+                if (sz < 0) break;
+                info.set(0, sz, ex.getSampleTime(), ex.getSampleFlags());
+                mux.writeSampleData(dstTrack, buf, info);
+                ex.advance();
+            }
+            return true;
+        } finally {
+            try { ex.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    private byte[] readHead(File f) throws Exception {        InputStream in = new FileInputStream(f);
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;
@@ -504,7 +594,7 @@ public class DownloadService extends Service {
     }
 
     /** Codec/magic verification per real kind — invalid files never publish. */
-    private void validateFile(File f, byte[] head, String kind) throws Exception {
+    private void validateFile(File f, byte[] head, String kind, boolean acceptHevc) throws Exception {
         if (kind.equals("mp4")) {
             if (head.length < 30720) {
                 throw new InvalidMediaException("الملف نزل ناقص (" + head.length + " بايت) — بنجرب مصدر تاني");
@@ -526,8 +616,15 @@ public class DownloadService extends Service {
             }
             // full-file scan: WhatsApp status rejects H.265/HEVC
             InputStream in = new FileInputStream(f);
-            if (Extractors.streamContainsHevc(in)) {
-                throw new InvalidMediaException("الفيديو بصيغة H.265 مش متوافقة مع واتساب — بنجرب مصدر تاني");
+            boolean hevc = Extractors.streamContainsHevc(in);
+            in.close();
+            if (hevc) {
+                if (!acceptHevc) {
+                    throw new InvalidMediaException("الفيديو بصيغة H.265 مش متوافقة مع واتساب — بنجرب مصدر تاني");
+                }
+                // v3.6: every source is HEVC and this was the last try — a
+                // gallery-quality save beats failing outright
+                hevcWarn = true;
             }
         } else if (kind.equals("jpg")) {
             if (head.length < 3) throw new InvalidMediaException("الصورة نزلت تالفة — بنجرب مصدر تاني");
@@ -682,6 +779,7 @@ public class DownloadService extends Service {
                 c.disconnect();
                 throw new Exception("فشل الاتصال بالخادم");
             }
+            HttpUtil.storeCookies(current, c); // v3.6: keep CDN sessions warm
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = c.getHeaderField("Location");
                 c.disconnect();
