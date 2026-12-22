@@ -5,7 +5,9 @@ import java.util.regex.Pattern;
 
 /** Detects the platform of a pasted/shared video link and extracts ids. */
 public final class LinkDetector {
-    public enum Platform { TIKTOK, TWITTER, INSTAGRAM, FACEBOOK, VIMEO, PINTEREST, UNKNOWN }
+    public enum Platform {
+        TIKTOK, TWITTER, INSTAGRAM, FACEBOOK, VIMEO, PINTEREST, REDDIT, LIKEE, UNKNOWN
+    }
 
     private static final Pattern P_STATUS = Pattern.compile("/status(?:es)?/(\\d+)");
     private static final Pattern P_IG_CODE = Pattern.compile("/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)");
@@ -28,6 +30,9 @@ public final class LinkDetector {
                 || u.contains("fb.gg")) return Platform.FACEBOOK;
         if (u.contains("vimeo.com")) return Platform.VIMEO;
         if (u.contains("pinterest.com") || u.contains("pin.it") || u.contains("pinterest.")) return Platform.PINTEREST;
+        // v3.4: reddit / likee join the chain
+        if (u.contains("reddit.com") || u.contains("redd.it")) return Platform.REDDIT;
+        if (u.contains("likee.video") || u.contains("l.likee.video")) return Platform.LIKEE;
         return Platform.UNKNOWN;
     }
 
@@ -40,18 +45,40 @@ public final class LinkDetector {
             case FACEBOOK: return "📘";
             case VIMEO: return "🎬";
             case PINTEREST: return "📌";
+            case REDDIT: return "🔴";
+            case LIKEE: return "💚";
             default: return "•";
         }
     }
 
     /** All supported platforms in one line — settings + share text use it. */
     public static String supportedList() {
-        return "تيك توك، تويتر/X، انستجرام، فيسبوك، فيميو، بينترست";
+        return "تيك توك، تويتر/X، انستجرام، فيسبوك، فيميو، بينترست، ريدت، لايك";
     }
 
     private static final Pattern P_URL_ANY = Pattern.compile(
             "(https?://|www\\.)[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+",
             Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Every link inside pasted text, cleaned and deduped, in order — the
+     * v3.4 batch mode: "الصق 5 روابط مرة واحدة" downloads them all, queued.
+     */
+    public static java.util.List<String> allUrls(String raw) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (raw == null || raw.trim().length() == 0) return out;
+        Matcher m = P_URL_ANY.matcher(raw);
+        while (m.find()) {
+            String u = cleanUrl(m.group());
+            if (u != null && u.length() > 10 && !out.contains(u)) out.add(u);
+            if (out.size() >= 5) break; // queue cap == QUEUE_MAX
+        }
+        if (out.isEmpty()) {
+            String single = cleanUrl(raw);
+            if (single != null && single.length() > 10) out.add(single);
+        }
+        return out;
+    }
 
     /**
      * Pulls the first link out of messy pasted text (share sheets love to wrap
@@ -78,6 +105,8 @@ public final class LinkDetector {
             case FACEBOOK: return "فيسبوك";
             case VIMEO: return "فيميو";
             case PINTEREST: return "بينترست";
+            case REDDIT: return "ريدت";
+            case LIKEE: return "لايك";
             default: return "";
         }
     }
