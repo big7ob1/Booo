@@ -30,10 +30,10 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 17, "3.5"
-CHANGELOG = ("دفعة الصوت والاستكمال: ستريمابل وتمبلر انضموا (10 منصات)، أي رابط صوتي "
-             "مباشر ينزل كصوت، منشورات صوت تمبلر، حجم الملف قبل التحميل، قفل النوم أثناء "
-             "التحميل، إعادة تنزيل (↻) وبحث (🔎) في السجل.")
+VERSION_CODE, VERSION_NAME = 18, "3.6"
+CHANGELOG = ("الإصلاحات الحقيقية: إنستجرام بيجيب الفيديو الحقيقي مش الصورة حتى في "
+             "الكاروسيل، ملفات H.265 بتتحفظ بتحذير بدل الفشل، الملفات المجزأة (styp) "
+             "بتتعاد حزمتها MP4 نضيفة، وجلسات كوكيز حقيقية لكل منصة ضد الحجب.")
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
                   "test_update_protocol.py", "gh_upload_updates.py"]
