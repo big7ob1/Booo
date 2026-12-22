@@ -47,6 +47,15 @@ public class BrowserActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setLoadsImagesAutomatically(true);
 
+        // v3.8: the downloader merges this browser's login cookies into its
+        // requests — logging into a platform here unlocks private posts
+        try {
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            cm.setAcceptCookie(true);
+            cm.setAcceptThirdPartyCookies(wv, true);
+            HttpUtil.webviewReady = true;
+        } catch (Throwable ignored) {}
+
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -171,7 +180,9 @@ public class BrowserActivity extends Activity {
                 + "<div class=\"sub\">تفرج وانت بتصفح، ولما توصل للفيديو اضغط<br>«نزّل من الصفحة دي» تحت</div>"
                 + "<div class=\"grid\">" + tiles + "</div>"
                 + "<div class=\"hint\">الزر الأخضر إلّا ما توصل لفيديو على منصة مدعومة:<br>"
-                + "تيك توك • تويتر/X • انستجرام • فيسبوك • فيميو • بينترست</div>"
+                + "تيك توك • تويتر/X • انستجرام • فيسبوك • فيميو • بينترست<br><br>"
+                + "🔑 سجّل دخولك لأي منصة هنا — جلسة الدخول هتستخدم تلقائيًا<br>"
+                + "في التحميلات، والمنشورات الخاصة هتبقى قابلة للتنزيل</div>"
                 + "</body></html>";
         wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
