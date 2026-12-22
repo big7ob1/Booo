@@ -249,20 +249,37 @@
                     android:text="@string/status_idle"
                     android:textColor="#8FA3BF" android:textSize="13sp"/>
 
-                <TextView
-                    android:id="@+id/tvHistoryTitle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <LinearLayout
+                    android:id="@+id/histHeader"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="آخر التحميلات"
-                    android:textColor="#9FC2FF" android:textSize="13sp"
-                    android:visibility="gone"/>
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/tvHistory"
+                    <TextView
+                        android:id="@+id/tvHistoryTitle"
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="آخر التحميلات"
+                        android:textColor="#9FC2FF" android:textSize="13sp"
+                        android:visibility="gone"/>
+
+                    <TextView
+                        android:id="@+id/btnClearHist"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:background="@drawable/bg_chip_dark"
+                        android:paddingStart="12dp" android:paddingEnd="12dp"
+                        android:paddingTop="6dp" android:paddingBottom="6dp"
+                        android:text="مسح 🗑"
+                        android:textColor="#F87171" android:textSize="12sp"
+                        android:visibility="gone"/>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/llHistory"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:textColor="#8FA3BF" android:textSize="12sp"
-                    android:lineSpacingExtra="4dp"
+                    android:orientation="vertical"
                     android:visibility="gone"/>
 
                 <LinearLayout
