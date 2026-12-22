@@ -1269,8 +1269,32 @@ public final class Extractors {
                 }));
     }
 
-    /** Open community cobalt instances (no API key, IG supported). */
+    /**
+     * Open community cobalt instances (no API key, IG supported). Every host
+     * listed was verified answering open requests live. New hosts go into
+     * this array — the health layer below routes around dead ones.
+     */
     private static final String[] COBALT_HOSTS = {"https://dwnld.nichind.dev/"};
+
+    /** v3.7: host → backoff-until. A host that just failed is tried last for
+     * a while instead of burning request time on every hit. */
+    private static final java.util.Map<String, Long> COBALT_BACKOFF = new HashMap<>();
+
+    private static long cobaltBackoff(String host) {
+        synchronized (COBALT_BACKOFF) {
+            Long t = COBALT_BACKOFF.get(host);
+            return t == null ? 0L : t;
+        }
+    }
+
+    /** Healthy hosts first, cooling hosts last — recomputed per request. */
+    private static java.util.List<String> cobaltOrder() {
+        java.util.List<String> all = new java.util.ArrayList<>();
+        for (String h : COBALT_HOSTS) all.add(h);
+        java.util.Collections.sort(all,
+                (a, b) -> Long.compare(cobaltBackoff(a), cobaltBackoff(b)));
+        return all;
+    }
 
     /**
      * Asks a community cobalt instance to resolve the link — the server has a
@@ -1283,8 +1307,9 @@ public final class Extractors {
         // photo-only posts, where video mode legitimately errors.
         String[] modes = igUrl.contains("/reel") || igUrl.contains("/tv/")
                 ? new String[]{"video"} : new String[]{"video", "auto"};
-        for (String mode : modes) {
-            for (String host : COBALT_HOSTS) {
+        // v3.7: healthy hosts first, cooling hosts last
+        for (String host : cobaltOrder()) {
+            for (String mode : modes) {
                 try {
                     Map<String, String> h = new HashMap<>();
                     h.put("Accept", "application/json");
@@ -1298,12 +1323,19 @@ public final class Extractors {
                         String u = j.optString("url", "");
                         if (isBlank(u)) throw new Exception("سيرفر بدون رابط");
                         if (u.startsWith("/")) u = host + u.substring(1);
+                        synchronized (COBALT_BACKOFF) { COBALT_BACKOFF.remove(host); }
                         return new VideoInfo(u, "", "https://www.instagram.com/");
                     }
                     JSONObject err = j.optJSONObject("error");
                     throw new Exception("سيرفر وسيط: " + (err == null ? st : err.optString("code", st)));
                 } catch (Exception e) {
                     last = e;
+                    synchronized (COBALT_BACKOFF) {
+                        long prev = cobaltBackoff(host);
+                        long now = System.currentTimeMillis();
+                        COBALT_BACKOFF.put(host, Math.min(
+                                Math.max(prev, now) + 5 * 60_000L, now + 10 * 60_000L));
+                    }
                 }
             }
         }
