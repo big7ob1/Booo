@@ -1498,7 +1498,8 @@ public final class Extractors {
         h.put("x-requested-with", "XMLHttpRequest");
         h.put("accept", "*/*");
         h.put("x-ig-device-id", dev[1]);
-        h.put("cookie", "ig_did=" + dev[0]);
+        h.put("cookie", HttpUtil.mergeWebViewCookies("https://www.instagram.com/",
+                "ig_did=" + dev[0])); // v3.8: login cookies from the built-in browser
         Exception last = new Exception("بدون رد");
         for (String path : new String[]{
                 "https://www.instagram.com/reel/" + code + "/?__a=1&__d=dis",
@@ -1605,7 +1606,15 @@ public final class Extractors {
         if (!isBlank(deviceId)) ck.append("ig_did=").append(deviceId).append("; ");
         if (!isBlank(mid)) ck.append("mid=").append(mid).append("; ");
         ck.append("wd=1280x720; dpr=2; ig_nrcb=1");
-        h.put("cookie", ck.toString());
+        // v3.8: a logged-in session from the built-in browser turns this
+        // anonymous graphql call into an authenticated one (private posts)
+        String wvCk = HttpUtil.webviewCookiesFor("https://www.instagram.com/");
+        if (wvCk != null) {
+            String wvCsrf = regexFirst(wvCk, "csrftoken=([^;]+)");
+            if (!isBlank(wvCsrf)) h.put("x-csrftoken", wvCsrf);
+        }
+        h.put("cookie", HttpUtil.mergeWebViewCookies("https://www.instagram.com/graphql/query",
+                ck.toString()));
         String body = HttpUtil.postForm("https://www.instagram.com/graphql/query", UA_DESKTOP, h, form);
         JSONObject j;
         try {
@@ -1669,7 +1678,8 @@ public final class Extractors {
         h.put("x-ig-android-id", dev[2]);
         h.put("x-fb-client-build", "275.0.0.27.98");
         h.put("accept", "*/*");
-        h.put("cookie", "ig_did=" + dev[0]);
+        h.put("cookie", HttpUtil.mergeWebViewCookies("https://i.instagram.com/",
+                "ig_did=" + dev[0]));
         return h;
     }
 
@@ -1731,7 +1741,8 @@ public final class Extractors {
         h.put("origin", "https://www.instagram.com");
         h.put("referer", "https://www.instagram.com/p/" + code + "/");
         if (!isBlank(csrf)) h.put("x-csrftoken", csrf);
-        if (!isBlank(home.cookies)) h.put("cookie", home.cookies);
+        String ylpCk = HttpUtil.mergeWebViewCookies("https://www.instagram.com/", home.cookies);
+        if (!isBlank(ylpCk)) h.put("cookie", ylpCk);
         String body = HttpUtil.postForm("https://www.instagram.com/api/graphql", UA_DESKTOP, h, form);
         if (body.contains("Please wait a few minutes")) throw new Exception("rate-limit مؤقت");
         JSONObject j;
