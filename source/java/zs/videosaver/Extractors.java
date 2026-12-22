@@ -172,6 +172,13 @@ public final class Extractors {
     private static final Pattern P_PIN_720 = Pattern.compile("\"V_720P\"\\s*:\\s*\\{[^}]*?\"url\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern P_OG_TITLE = Pattern.compile("property=\"og:title\"\\s+content=\"([^\"]+)\"");
     private static final Pattern P_VIMEO_ID = Pattern.compile("vimeo\\.com/(?:video/)?(\\d{4,})");
+    // v3.5: tumblr audio posts + direct media files
+    private static final Pattern P_TUMBLR_AUDIO = Pattern.compile(
+            "(https?://[A-Za-z0-9.-]*media\\.tumblr\\.com/[^\"'\\s]+\\.(?:mp3|m4a))");
+    private static final Pattern P_TUMBLR_MEDIA = Pattern.compile(
+            "(https?://[A-Za-z0-9.-]*media\\.tumblr\\.com/[^\"'\\s]+\\.mp4[^\"'\\s]*)");
+    private static final Pattern P_TUMBLR_IFRAME = Pattern.compile(
+            "tumblr\\.com/video/([^/\"']+)/([0-9]+)");
 
     private static final String UA_FBHIT =
             "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
@@ -242,6 +249,8 @@ public final class Extractors {
         if (p == LinkDetector.Platform.PINTEREST) return pinterest(url, ctx);
         if (p == LinkDetector.Platform.REDDIT) return reddit(url, ctx);
         if (p == LinkDetector.Platform.LIKEE) return likee(url, ctx);
+        if (p == LinkDetector.Platform.STREAMABLE) return streamable(url, ctx);
+        if (p == LinkDetector.Platform.TUMBLR) return tumblr(url, ctx);
         throw new Exception("المنصة غير مدعومة — " + LinkDetector.supportedList() + " فقط");
     }
 
@@ -255,6 +264,8 @@ public final class Extractors {
             case PINTEREST: return "pinterest";
             case REDDIT: return "reddit";
             case LIKEE: return "likee";
+            case STREAMABLE: return "streamable";
+            case TUMBLR: return "tumblr";
             default: return "unknown";
         }
     }
@@ -2403,6 +2414,102 @@ public final class Extractors {
         return new VideoInfo(u, ogTitle(html), "https://likee.video/");
     }
 
+    // ---------------------------- Streamable (v3.5) ----------------------------
+
+    /**
+     * Streamable public videos: api.streamable.com/videos/{id} returns a clean
+     * JSON with every MP4 rendition (no auth). Best rendition = tallest MP4.
+     */
+    private static VideoInfo streamable(String url, Context ctx) throws Exception {
+        Matcher m = java.util.regex.Pattern.compile(
+                "streamable\\.com/([A-Za-z0-9]+)").matcher(url);
+        if (!m.find()) throw new Exception("مش لاقي معرف الفيديو في رابط ستريمابل");
+        final String api = "https://api.streamable.com/videos/" + m.group(1);
+        return runChain(ctx, "streamable",
+                new Backend("sb-api", () -> streamableFromJson(HttpUtil.getString(api,
+                        HttpUtil.rotateUa("streamable")))),
+                new Backend("sb-relay", () -> {
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(api,
+                            HttpUtil.rotateUa("streamable"), null, quietMode("streamable"));
+                    return streamableFromJson(r.text());
+                }));
+    }
+
+    private static VideoInfo streamableFromJson(String body) throws Exception {
+        if (isBlank(body)) throw new Exception("رد ستريمابل فاضي");
+        JSONObject j = new JSONObject(body);
+        String title = j.optString("title", "");
+        JSONObject files = j.optJSONObject("files");
+        if (files == null) throw new Exception("الفيديو مش متاح — خاص أو اتشال");
+        String best = null;
+        long bestH = -1;
+        for (java.util.Iterator<String> it = files.keys(); it.hasNext(); ) {
+            JSONObject f = files.optJSONObject(it.next());
+            if (f == null) continue;
+            String u = f.optString("url", "");
+            String fmt = f.optString("format", "mp4");
+            if (isBlank(u) || !"mp4".equals(fmt)) continue;
+            long h = f.optLong("height", 0);
+            if (h > bestH) { bestH = h; best = u; }
+        }
+        if (isBlank(best)) throw new Exception("مفيش ملف MP4 متاح للفيديو ده");
+        return new VideoInfo(best, title, "https://streamable.com/");
+    }
+
+    // ---------------------------- Tumblr (v3.5) ----------------------------
+
+    /**
+     * Tumblr public posts: the page carries og:video / direct media.tumblr.com
+     * MP4s, audio posts embed MP3/M4A files, and videos often live inside an
+     * iframe (tumblr.com/video/{blog}/{id}) that gets fetched as a backup.
+     */
+    private static VideoInfo tumblr(String url, Context ctx) throws Exception {
+        final String full = url.startsWith("http") ? url : "https://" + url;
+        return runChain(ctx, "tumblr",
+                new Backend("tb-html", () -> tumblrFromHtml(fetchWithHeaders(full,
+                        HttpUtil.rotateUa("tumblr"),
+                        singleHeader("referer", "https://www.tumblr.com/")), full)),
+                new Backend("tb-relay", () -> {
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(full, UA_FBHIT, null,
+                            quietMode("tumblr"));
+                    return tumblrFromHtml(r.text(), r.finalUrl);
+                }));
+    }
+
+    private static VideoInfo tumblrFromHtml(String html, String pageUrl) throws Exception {
+        if (isBlank(html)) throw new Exception("صفحة تمبلر فاضية");
+        // audio posts first — the file itself is the audio track
+        Matcher m = P_TUMBLR_AUDIO.matcher(html);
+        if (m.find()) {
+            VideoInfo v = new VideoInfo(unescapeJson(m.group(1)), ogTitle(html),
+                    "https://www.tumblr.com/");
+            v.kind = "audio";
+            return v;
+        }
+        String u = null;
+        m = P_OG_VIDEO_SECURE.matcher(html); if (m.find()) u = htmlUnescape(m.group(1));
+        if (isBlank(u)) { m = P_OG_VIDEO.matcher(html); if (m.find()) u = htmlUnescape(m.group(1)); }
+        if (isBlank(u)) u = firstMp4In(html);
+        if (isBlank(u)) { m = P_TUMBLR_MEDIA.matcher(html); if (m.find()) u = unescapeJson(m.group(1)); }
+        // the video usually lives in an iframe — fetch that page too
+        if (isBlank(u)) {
+            m = P_TUMBLR_IFRAME.matcher(html);
+            if (m.find()) {
+                String iframe = "https://www.tumblr.com/video/" + m.group(1) + "/"
+                        + m.group(2) + "/700/";
+                try {
+                    String ih = fetchWithHeaders(iframe, HttpUtil.rotateUa("tumblr"),
+                            singleHeader("referer", "https://www.tumblr.com/"));
+                    m = P_OG_VIDEO_SECURE.matcher(ih);
+                    if (m.find()) u = htmlUnescape(m.group(1));
+                    if (isBlank(u)) u = firstMp4In(ih);
+                } catch (Exception ignored) {}
+            }
+        }
+        if (isBlank(u)) throw new Exception("فشل الاستخراج من تمبلر — اتأكد إن البوست عام");
+        return new VideoInfo(u, ogTitle(html), "https://www.tumblr.com/");
+    }
+
     // ---------------------------- Network doctor (v3.3, extended v3.4) ----------------------------
 
     /**
@@ -2418,7 +2525,9 @@ public final class Extractors {
                 "فيميو|https://vimeo.com/",
                 "بينترست|https://www.pinterest.com/",
                 "ريدت|https://www.reddit.com/",
-                "لايك|https://likee.video/"
+                "لايك|https://likee.video/",
+                "ستريمابل|https://api.streamable.com/",
+                "تمبلر|https://www.tumblr.com/"
         };
         String[] out = new String[hosts.length + 1];
         for (int i = 0; i < hosts.length; i++) {
