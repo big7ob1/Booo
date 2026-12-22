@@ -308,13 +308,18 @@ public final class HttpUtil {
                 try { c.disconnect(); } catch (Exception ignored) {}
                 throw new Exception("فشل الاتصال بالخادم");
             }
-            for (int i = 0; i < 8; i++) {
-                String sc = c.getHeaderField("Set-Cookie");
-                if (sc == null) break;
-                String pair = sc.split(";")[0].trim();
-                int eq = pair.indexOf('=');
-                if (eq > 0 && eq < pair.length() - 1) {
-                    jar.put(pair.substring(0, eq), pair.substring(eq + 1));
+            // v3.7.1: read EVERY Set-Cookie header — getHeaderField(name)
+            // always returns only the first one, dropping the rest of the jar
+            for (java.util.Map.Entry<String, java.util.List<String>> e
+                    : c.getHeaderFields().entrySet()) {
+                if (!"set-cookie".equalsIgnoreCase(e.getKey()) || e.getValue() == null) continue;
+                for (String raw : e.getValue()) {
+                    if (raw == null) continue;
+                    String pair = raw.split(";", 2)[0].trim();
+                    int eq = pair.indexOf('=');
+                    if (eq > 0 && eq < pair.length() - 1) {
+                        jar.put(pair.substring(0, eq), pair.substring(eq + 1));
+                    }
                 }
             }
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
