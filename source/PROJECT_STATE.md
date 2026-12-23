@@ -1,0 +1,100 @@
+# 📌 PROJECT_STATE — مشروع Boooo (اقرأني أول أي جلسة جديدة)
+
+> **للوكلاء:** الملف ده هو الذاكرة الرسمية للمشروع. اقرأه بالكامل قبل أي تعديل، وحدّثه في نهاية كل جلسة (النسخة، آخر عمل، الخطوة الجاية).
+
+---
+
+## 1) المشروع إيه؟
+
+**Boooo** — تطبيق أندرويد لتنزيل الفيديو من 8 منصات (تيك توك، انستجرام، تويتر/X، فيسبوك، فيميو، بينترست، ريدت، ولايك) بـ:
+- زر عائم فوق كل التطبيقات بيلصق الرابط وينزّل (OverlayService)
+- متصفح مدمج (BrowserActivity) جلسة كوكيزه بتتستخدم في التحميلات
+- محرك مصادر متعددة: سيرفرات Cobalt وسيطة + tikwm + ttweb + IG graphql/embed/ylp، مع صحة وترتيب وتجربة تلقائية (Extractors + HttpUtil)
+- تحويل حقيقي H.265→H.264 بـMediaCodec (Transcoder) عشان واتساب
+- تحديث ذاتي من update.json + تحقق SHA-256 (UpdateChecker + ApkProvider)
+- مكتبة «ملفاتي» بتقرأ MediaStore + مجلد SAF (LibraryActivity)
+- تقاطع أعطال محلي بيطلع في تقرير التشخيص (App.java)
+- Package: `zs.videosaver` — **متغيرهوش أبدًا** (التحديث الذاتي هيبوظ)
+
+## 2) الحالة الحالية (آخر تحديث للملف: بعد إصدار v3.8)
+
+| البند | القيمة |
+|---|---|
+| النسخة المنشورة | **v3.8 — versionCode 21** |
+| تاريخ النشر | 2026-12-22 |
+| عدد ملفات java | 13 |
+| مكان المصدر | `/home/z/my-project/apps/VideoSaver/` |
+| الـAPK المحلي | `/home/z/my-project/download/Boooo.apk` |
+| الريبو العام | `github.com/big7ob1/Booo` (فرع main) |
+| update.json | `https://raw.githubusercontent.com/big7ob1/Booo/main/update.json` |
+| التوقيع | `/home/z/my-project/scripts/keystore.jks` (باسورد `videosaver2026`) — **نفس المفتاح إلزامي لأي إصدار جديد** |
+
+### سجل الإصدارات (مختصر)
+- **v3.3**: فحص الجودة قبل التحميل (probe) + دولة UA (5 هويات)
+- **v3.4**: طابور تحميل (5) + تقرير تشخيص + سجل قابل للمسح
+- **v3.5**: صوت m4a/mp3 + إزالة تكرار بالحجم
+- **v3.6**: جار كوكيز لكل مضيف (جلسات مجهولة)
+- **v3.7**: تحويل H.265→H.264 حقيقي + مجلد حفظ SAF + محرك صحة السيرفرات الوسيطة
+- **v3.7.1**: مراجعة شاملة — شريط تقدم التحويل، التقاط كل كوكيز الجلسات، نسخة التقرير
+- **v3.8** (المنشور): جسر كوكيز المتصفح المدمج (المنشورات الخاصة تشتغل بعد تسجيل دخول جوه التطبيق، 4 مسارات IG متدمجة) + App.java لتقاطع الأعطال + مكتبة ملفاتي (فلاتر/مشاركة/مسح/SAF) + إصلاحات أ1-أ4 (تسريب نافذة الزر العائم، إعادة ضبط تحافظ على البيانات، حفظ الطابور في prefs، رسالة H.265 واعية بـSAF)
+- **Aurora Orbit — إعادة تصميم UI/UX كاملة (منفذة محليًا 2026-12-23، غير منشورة بعد)**: الاتجاه A من 3 اتجاهات معروضة على المستخدم واعتمدها بـ«ابدء للتنفيذ». الهيكل تغيّر جذريًا والدوال/العقود كلها ثابتة (فحص آلي للـIDs + بناء ناجح + apksigner verify):
+  - `activity_main.xml` أُعيدت من الصفر: شريط هوية مصغر بدل الهيرو، **حلقة أوامر مدارية** (حلقتان + 6 شارات منصات + زر مركزي `btnCore` جديد)، pill لصق يحتوي `etLink`، CTA Aurora، **rail نشاط** (إحصائيات + آخر ملف/نسخ)، قسم «آخر الرحلات»، كارت الزر العائم بستايل Sheet، و**Dock عائم** سفلي (ملفاتي/متصفح/زر لصق مركزي مرفوع `btnDockCore`/الإعدادات/المصمم).
+  - `SettingsActivity` أُعيد تنظيمها: **6 أقسام Accordion مرقّمة** (01-06) + **بحث** في الأقسام + فواصل hairline بدل 20 كارت مسطح — كل المفاتيح والسلوك نفسه حرفيًا.
+  - `view_panel.xml`: لوحة الزر العائم بستايل **Top-Sheet زجاجي** (grabber + pill لصق + مصغرة حية + جودات) — الأعلى مش الأسفل عشان الكيبورد فوق النوافذ Overlay. `applyPanelTheme()` طلّت زجاج أسفل مدور وألغت tint زر Aurora (الثيم بيفضل على الزر العائم نفسه).
+  - 24 drawable جديد (`*_v4`/`*_v4` icons) + `colors.xml`: primary #4F46E5 و bg #04060C.
+  - إصلاحات بصرية: شارة الإصدار بتقرأ النسخة الحقيقية من `UpdateChecker` (كانت ثابتة v3.3 قديمة)، tint الثيم اتقصر على `btnBubble`، صفوف السجل بزجاج v4.
+  - **النشر لسه محتاج قرارك**: رفع الإصدار في 3 أماكن (Manifest + build_apk.sh + gh_push_repo.py) → build → push. القرار: v3.9 مع التصميم، ولا v4.0، ولا ينزل مع ب4 التوازي؟
+  - ملاحظة اختبار: مفيش محاكي هنا — جرب على جهاز حقيقي: الحلقة على شاشات مختلفة، الـDock فوق الكيبورد، بحث الإعدادات، والـSheet مع probe حي.
+
+## 3) إزاي تبني وترفع (الترتيب الثابت)
+
+```bash
+# 1) عدّل الثوابت في الثلاثة أماكن دي كلها:
+#    - apps/VideoSaver/AndroidManifest.xml  (versionCode/versionName)
+#    - scripts/build_apk.sh                 (سطر --version-code/--version-name)
+#    - scripts/gh_push_repo.py              (VERSION_CODE/VERSION_NAME/CHANGELOG)
+# 2) ابنِ:
+bash /home/z/my-project/scripts/build_apk.sh     # aapt2→javac→d8→sign→download/Boooo.apk
+# 3) ارفع كل حاجة (APK + update.json + المصدر كله + تحقق raw):
+python3 /home/z/my-project/scripts/gh_push_repo.py
+# التوكن بيقرأ تلقائي من apps/boooo-updates/.gh_token
+```
+
+**ملاحظات بتبوظ وبتتكشف متأخر:**
+- `resources.arsc` لازم تكون STORED — سكربت البناء بيعالجها لوحده، متلعبش فيه
+- مفيش `BuildConfig` (البناء يدوي مش Gradle) — للنسخة استخدم `UpdateChecker.installedVersionName/Code`
+- أدوات البناء في `android-tools/bt35_tmp/android-15/` (aapt2, d8, zipalign, apksigner, platforms/android.jar, jdk)
+- بعد البناء: `aapt2 dump badging` لازم يظهر versionCode/versionName الجداد، و`apksigner verify`
+- تحقق أخير من update.json الحي بـcurl قبل ما تقول للمستخدم "خلص"
+
+## 4) خريطة الطريق (الترتيب المتفق عليه)
+
+1. **ب4 — التنزيل المتوازي (×2-3 روابط في نفس الوقت)** ← الخطوة الجاية، مرشحة لـv3.9
+   ملاحظة تنفيذية: worker واحد حاليًا في DownloadService (`worker` thread + QUEUE) — التوازي محتاج إعادة تصميم لـexecutor، وبدء الـforeground notification بتتحدث من خيط واحد
+2. **ج1 — مراقبة حسابات** (تنزيل جديد تلقائي من حساب تتابعه) — القفزة الكبيرة
+3. **i18n إنجليزي** — مؤجل عشان refactor للنصوص (كلها hardcoded عربي)
+4. أفكار مسجلة قبل كده: وضع ليلي للوحة، فلتر تاريخ في السجل، تصدير السجل
+
+### ما تم تأجيله بوعي (مش ناسي)
+- استيراد كوكيز يدوي: **بطل ضروري** — ب1 في v3.8 غطّى الحاجة بجلسة المتصفح
+- تنزيل صور Instagram carousel — الحالي بيجيب الفيديو الأساسي بس
+
+## 5) نقاط معرفة بالكود (عشان متدورش من الأول)
+
+| الملف | دورة |
+|---|---|
+| `Extractors.java` (~1800 سطر) | كل المنصات: resolve(url) → VideoInfo، retry cycles ×3 مع ban للباكند الفاشل |
+| `DownloadService.java` (~1100 سطر) | worker واحد + QUEUE(5)، حفظ MediaStore/SAF، Transcoder لـH.265، إشعارات |
+| `OverlayService.java` (~810 سطر) | الزر العائم + لوحة اللصق، probe حي للجودة، teardownPanel في onDestroy (v3.8) |
+| `HttpUtil.java` | jar كوكيز لكل مضيف + جسر كوكيز WebView (`webviewReady` flag، `mergeWebViewCookies`) |
+| `MainActivity` | شاشة رئيسية: رابط + أدوات + سجل (JSON في pref `history`) |
+| `SettingsActivity` | كل الإعدادات برمجيًا، `showChangelog()` بيتحدث كل إصدار |
+| `LibraryActivity` (v3.8) | MediaStore `%VideoSaver%` (API29+) أو فحص ملفات (أقدم) + أطفال شجرة SAF |
+| `App.java` (v3.8) | defaultUncaughtExceptionHandler → `filesDir/last_crash.txt` |
+
+## 6) جملة البدء لأي جلسة جديدة
+
+قول للمساعد حرفيًا:
+> **«كمل مشروع Boooo — اقرأ apps/VideoSaver/PROJECT_STATE.md الأول وبعدها نكمل من الخريطة»**
+
+ولو الرمز (sandbox) اتعاد من الصفر: المصدر كله موجود على GitHub في `big7ob1/Booo` تحت `source/` + `scripts/`، وملف الحالة ده هو المرجع.
