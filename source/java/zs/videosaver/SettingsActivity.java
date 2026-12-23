@@ -141,6 +141,58 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        // ================= self-update card — FIXED slot (v5.0.1) =================
+        // User report: the update button "disappeared". Root cause: the card
+        // lived inside the collapsible «حول Boooo» accordion which got
+        // renumbered 06→07 when the watcher section landed — collapsed by
+        // default, it looked gone. It now sits above the accordion, always
+        // visible, and can never be hidden by collapse or search again.
+        LinearLayout cUpd = card(cardColor(), 14);
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ulp.setMargins(dp(14), dp(10), dp(14), dp(2));
+        cUpd.setLayoutParams(ulp);
+        cUpd.addView(title(getString(R.string.c_set_upd_title), 14, true));
+        cUpd.addView(note(getString(R.string.c_set_upd_note)));
+        int verCode = 0;
+        try {
+            verCode = UpdateChecker.installedVersionCode(this);
+        } catch (Exception ignored) {}
+        String verLine = getString(R.string.c_set_ver_line,
+                UpdateChecker.installedVersionName(this), String.valueOf(verCode));
+        long lastCheck = getSp().getLong("upd_last_check", 0);
+        if (lastCheck > 0) {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault());
+            verLine += getString(R.string.c_set_last_check, f.format(new java.util.Date(lastCheck)));
+        }
+        TextView vl = note(verLine);
+        vl.setTextColor(0xFF9FC2FF);
+        cUpd.addView(vl);
+        updStatus = new TextView(this);
+        updStatus.setText("");
+        updStatus.setTextSize(13);
+        updStatus.setTextColor(0xFFD8E2FF);
+        updStatus.setPadding(0, dp(6), 0, 0);
+        cUpd.addView(updStatus);
+        updBtn = new TextView(this);
+        updBtn.setText(getString(R.string.c_set_upd_btn));
+        updBtn.setTextColor(Color.WHITE);
+        updBtn.setTextSize(15);
+        updBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        updBtn.setGravity(Gravity.CENTER);
+        updBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(18));
+        bg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
+        updBtn.setBackground(bg);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.setMargins(dp(8), dp(10), dp(8), 0);
+        updBtn.setLayoutParams(bp);
+        updBtn.setOnClickListener(v -> checkForUpdate());
+        cUpd.addView(updBtn);
+        root.addView(cUpd);
+
         // ================= 01 — الهوية والمظهر =================
         Group gLook = section("01", getString(R.string.c_set_sec1_look));
         LinearLayout cTheme = new LinearLayout(this);
@@ -543,49 +595,10 @@ public class SettingsActivity extends Activity {
         root.addView(gWatch.wrap);
 
         // ================= 07 — حول Boooo =================
+        // v5.0.1: the self-update card lives in a FIXED slot above the
+        // accordion now (user reported it "disappeared" inside the collapsed,
+        // renumbered section) — this section keeps changelog + reset only
         Group gAbout = section("07", getString(R.string.c_set_sec7_about));
-        // self-update card
-        LinearLayout cUpd = card(cardColor(), 14);
-        cUpd.addView(title(getString(R.string.c_set_upd_title), 14, true));
-        cUpd.addView(note(getString(R.string.c_set_upd_note)));
-        int verCode = 0;
-        try {
-            verCode = UpdateChecker.installedVersionCode(this);
-        } catch (Exception ignored) {}
-        String verLine = getString(R.string.c_set_ver_line,
-                UpdateChecker.installedVersionName(this), String.valueOf(verCode));
-        long lastCheck = getSp().getLong("upd_last_check", 0);
-        if (lastCheck > 0) {
-            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault());
-            verLine += getString(R.string.c_set_last_check, f.format(new java.util.Date(lastCheck)));
-        }
-        TextView vl = note(verLine);
-        vl.setTextColor(0xFF9FC2FF);
-        cUpd.addView(vl);
-        updStatus = new TextView(this);
-        updStatus.setText("");
-        updStatus.setTextSize(13);
-        updStatus.setTextColor(0xFFD8E2FF);
-        updStatus.setPadding(0, dp(6), 0, 0);
-        cUpd.addView(updStatus);
-        updBtn = new TextView(this);
-        updBtn.setText(getString(R.string.c_set_upd_btn));
-        updBtn.setTextColor(Color.WHITE);
-        updBtn.setTextSize(15);
-        updBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        updBtn.setGravity(Gravity.CENTER);
-        updBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(18));
-        bg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
-        updBtn.setBackground(bg);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.setMargins(dp(8), dp(10), dp(8), 0);
-        updBtn.setLayoutParams(bp);
-        updBtn.setOnClickListener(v -> checkForUpdate());
-        gAbout.content.addView(cUpd);
-        gAbout.hay += " تحديث إصدار نسخة فحص";
         // changelog + reset (was "عن التطبيق" card)
         LinearLayout cMisc = new LinearLayout(this);
         cMisc.setOrientation(LinearLayout.VERTICAL);
@@ -855,6 +868,9 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v5.0.1 — إصلاح سريع: زر «فحص وتحديث الآن» رجع أوضح من الأول — بقى كارت ثابت أعلى ")
+                .append("شاشة الإعدادات فوق الأقسام مباشرة، بدل ما كان جوه قسم مطوي بيتبدل ترتيبه، ")
+                .append("فمش هيتخفي تاني تحت أي ظرف. مفيش أي تغيير تاني في الوظائف\n\n");
         sb.append("v5.0 — التحديث الشامل: اكملنا كل الخريطة في إصدار واحد. التنزيلات المتوازية: ")
                 .append("2-3 ملفات بينزلوا في نفس الوقت فعلًا، إشعار مستقل لكل ملف وزر إلغاء فردي ")
                 .append("(الإعداد في قسم «الملفات والحفظ»). مراقبة الحسابات — قسم 06 الجديد: ضيف ")
