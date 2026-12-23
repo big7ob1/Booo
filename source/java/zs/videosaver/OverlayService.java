@@ -42,6 +42,12 @@ import java.util.List;
 /** Floating bubble v2: draggable, snaps to edges, collapses to a small edge tab,
  *  with user settings (icon, opacity, edge-hide) applied live. */
 public class OverlayService extends Service {
+
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Loc.wrap(base));
+    }
+
     public static final String ACTION_HIDE = "zs.videosaver.HIDE_OVERLAY";
     public static final String ACTION_APPLY = "zs.videosaver.APPLY_SETTINGS";
     public static final String PREFS = "boooo_prefs";
@@ -95,6 +101,10 @@ public class OverlayService extends Service {
         themeColor = SettingsActivity.THEME_COLORS[
                 Math.max(0, Math.min(SettingsActivity.THEME_COLORS.length - 1, sp.getInt("theme", 0)))];
         darkMode = sp.getInt("dark", 0) == 1;
+        // v5.0: panel appearance — 0 follows the theme, 1 always light glass,
+        // 2 always dark glass (settings section 04)
+        int pm = sp.getInt("panel_mode", 0);
+        panelDark = pm == 2 || (pm == 0 && darkMode);
         bubbleScale = sp.getInt("bubble_size", 1) == 0 ? 0.8f
                 : sp.getInt("bubble_size", 1) == 2 ? 1.25f : 1f;
         Extractors.applyPrefs(this);
@@ -103,6 +113,7 @@ public class OverlayService extends Service {
     // theme (v2.0): color + dark mode reach the panel and the bubble live
     private int themeColor = 0xFF2563EB;
     private boolean darkMode = false;
+    private boolean panelDark = false;
     private float bubbleScale = 1f;
 
     /** Downloads state → the panel's meta line doubles as a progress chip. */
@@ -115,8 +126,8 @@ public class OverlayService extends Service {
             if (mm == null || st == null) return;
             mm.setVisibility(View.VISIBLE);
             if ("progress".equals(st)) mm.setText(msg);
-            else if ("done".equals(st)) mm.setText("تم ✓ " + (msg == null ? "" : msg));
-            else if ("fail".equals(st)) mm.setText("فشل: " + msg);
+            else if ("done".equals(st)) mm.setText(getString(R.string.c_ovl_state_done, msg == null ? "" : msg));
+            else if ("fail".equals(st)) mm.setText(getString(R.string.c_ovl_state_fail, msg));
             else if ("start".equals(st) && msg != null && msg.contains("طابور")) mm.setText(msg);
         }
     }
@@ -125,7 +136,7 @@ public class OverlayService extends Service {
     private void startForegroundNow() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel("overlay_svc", "الزر العائم", NotificationManager.IMPORTANCE_MIN);
+            NotificationChannel ch = new NotificationChannel("overlay_svc", getString(R.string.c_ovl_chan_name), NotificationManager.IMPORTANCE_MIN);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
@@ -135,7 +146,7 @@ public class OverlayService extends Service {
         Intent hide = new Intent(this, OverlayService.class).setAction(ACTION_HIDE);
         b.setSmallIcon(R.drawable.ic_stat_down)
                 .setContentTitle("Boooo")
-                .setContentText("الزر العائم يعمل — اضغطه لتلصق الرابط")
+                .setContentText(getString(R.string.c_ovl_fg_text))
                 .setOngoing(true)
                 .setContentIntent(PendingIntent.getService(this, 7, hide,
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
@@ -194,7 +205,8 @@ public class OverlayService extends Service {
         m.setBackground(g);
         m.setPadding(dp(6), dp(6), dp(6), dp(6));
         m.setElevation(dp(8));
-        String[] labels = {"الإعدادات", "إخفاء الزر", "فتح التطبيق"};
+        String[] labels = {getString(R.string.c_ovl_menu_settings), getString(R.string.c_ovl_menu_hide),
+                getString(R.string.c_ovl_menu_open)};
         for (int i = 0; i < labels.length; i++) {
             TextView item = new TextView(this);
             item.setText(labels[i]);
@@ -249,7 +261,7 @@ public class OverlayService extends Service {
             wm.addView(root, params);
             pulse(3); // alive-on-arrival: three soft pulses then rest
         } catch (Exception e) {
-            Toast.makeText(this, "محتاج صلاحية العرض فوق التطبيقات من الإعدادات", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.c_ovl_need_perm), Toast.LENGTH_LONG).show();
             stopSelf();
         }
     }
@@ -354,7 +366,7 @@ public class OverlayService extends Service {
         if (params.y < 0) params.y = 0;
         try { wm.updateViewLayout(root, params); } catch (Exception ignored) {}
         savePos();
-        Toast.makeText(this, "اختفى في التبويب الصغير — اضغط عليه يرجع", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.c_ovl_collapsed), Toast.LENGTH_SHORT).show();
     }
 
     private void uncollapse() {
@@ -417,11 +429,11 @@ public class OverlayService extends Service {
                     String clean = LinkDetector.cleanUrl(t.toString().trim());
                     et.setText(clean);
                     et.setSelection(et.getText().length());
-                    Toast.makeText(this, "تم لصق الرابط ✓", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.c_ovl_pasted), Toast.LENGTH_SHORT).show();
                     return;
                 }
             }
-            Toast.makeText(this, "الحافظة فاضية", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.c_ovl_clip_empty), Toast.LENGTH_SHORT).show();
         });
         // live probe: as soon as a supported link appears (paste or typing)
         et.addTextChangedListener(new TextWatcher() {
@@ -456,22 +468,22 @@ public class OverlayService extends Service {
 
     /** Aurora Orbit: the panel is a glass top-sheet (flat top edge under the
      * status bar, rounded bottom edge) — the download CTA keeps its Aurora
-     * gradient, dark mode only darkens the glass. */
+     * gradient; v5.0 adds a dedicated appearance setting (panel_mode). */
     private void applyPanelTheme() {
         if (panel == null) return;
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(darkMode ? 0xF20E1426 : 0xF216223E);
+        bg.setColor(panelDark ? 0xF20E1426 : 0xF216223E);
         bg.setCornerRadii(new float[]{0, 0, 0, 0, dp(24), dp(24), dp(24), dp(24)});
         bg.setStroke(dp(1), 0x3396B4FF);
         panel.setBackground(bg);
         TextView meta = panel.findViewById(R.id.tvMeta);
-        if (meta != null) meta.setTextColor(darkMode ? 0xFF9AA8C2 : 0xFFC9D6EC);
+        if (meta != null) meta.setTextColor(panelDark ? 0xFF9AA8C2 : 0xFFC9D6EC);
     }
 
     private void startFromPanel(EditText et) {
         String text = et.getText().toString().trim();
         if (text.length() == 0) {
-            Toast.makeText(this, "الصق الرابط الأول", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.c_ovl_paste_first), Toast.LENGTH_SHORT).show();
             return;
         }
         // v3.4 batch mode — same as the main screen: queue every link found
@@ -483,14 +495,14 @@ public class OverlayService extends Service {
             started++;
         }
         if (started == 0) {
-            Toast.makeText(this, "الروابط غير مدعومة — " + LinkDetector.supportedList(),
+            Toast.makeText(this, getString(R.string.c_ovl_unsupported_multi, LinkDetector.supportedList()),
                     Toast.LENGTH_SHORT).show();
             return;
         }
         if (started > 1) Toast.makeText(this,
-                started + " روابط دخلت الطابور ✓", Toast.LENGTH_SHORT).show();
+                getString(R.string.c_ovl_queued_n, String.valueOf(started)), Toast.LENGTH_SHORT).show();
         if (unsupported > 0) Toast.makeText(this,
-                unsupported + " رابط غير مدعوم اتتجاهل", Toast.LENGTH_SHORT).show();
+                getString(R.string.c_ovl_ignored_n, String.valueOf(unsupported)), Toast.LENGTH_SHORT).show();
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(et.getWindowToken(), 0);
         collapsePanel();
@@ -500,11 +512,11 @@ public class OverlayService extends Service {
     private void startAudioFromPanel(EditText et) {
         String url = et.getText().toString().trim();
         if (url.length() == 0) {
-            Toast.makeText(this, "الصق الرابط الأول", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.c_ovl_paste_first), Toast.LENGTH_SHORT).show();
             return;
         }
         if (LinkDetector.detect(url) == LinkDetector.Platform.UNKNOWN) {
-            Toast.makeText(this, "الرابط غير مدعوم — " + LinkDetector.supportedList(),
+            Toast.makeText(this, getString(R.string.c_ovl_unsupported_one, LinkDetector.supportedList()),
                     Toast.LENGTH_SHORT).show();
             return;
         }
@@ -513,7 +525,7 @@ public class OverlayService extends Service {
                 .putExtra(DownloadService.EXTRA_AUDIO, 1);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
-        Toast.makeText(this, "جاري استخراج الصوت…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.c_ovl_audio_start), Toast.LENGTH_SHORT).show();
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(et.getWindowToken(), 0);
         collapsePanel();
@@ -523,7 +535,7 @@ public class OverlayService extends Service {
         Intent i = new Intent(this, DownloadService.class).putExtra(DownloadService.EXTRA_URL, url);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
-        Toast.makeText(this, "بدأ التحميل… هتلاقي إشعار بالتقدم والزر رجع", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.c_ovl_dl_started), Toast.LENGTH_SHORT).show();
     }
 
     private void startDirect() {
@@ -533,7 +545,7 @@ public class OverlayService extends Service {
                 .putExtra(DownloadService.EXTRA_REF, selectedRef);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
-        Toast.makeText(this, "بدأ التحميل بالجودة المختارة…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.c_ovl_dl_direct), Toast.LENGTH_SHORT).show();
     }
 
     // ================= Probe: thumbnail + qualities =================
@@ -560,7 +572,7 @@ public class OverlayService extends Service {
                     }
                 } catch (Exception ignored) {}
                 final List<Extractors.Variant> all = new ArrayList<>();
-                all.add(new Extractors.Variant(info.url, "الأفضل — متوافقة مع واتساب", 0));
+                all.add(new Extractors.Variant(info.url, getString(R.string.c_ovl_best), 0));
                 all.addAll(rest);
                 final String thumb = info.thumbUrl;
                 final String title = info.title;
@@ -577,8 +589,8 @@ public class OverlayService extends Service {
                     TextView mm = panel.findViewById(R.id.tvMeta);
                     if (mm != null) {
                         mm.setVisibility(View.VISIBLE);
-                        mm.setText("المعاينة متعثرة — زر التنزيل هيجرب كل الطرق تلقائيًا"
-                                + (ig ? " (انستجرام بيحجب أحيانًا — استنى دقيقة أو غير الشبكة)" : ""));
+                        mm.setText(getString(R.string.c_ovl_probe_fail)
+                                + (ig ? getString(R.string.c_ovl_probe_fail_ig) : ""));
                     }
                 });
             }
@@ -600,7 +612,7 @@ public class OverlayService extends Service {
         if (mm != null) {
             if (waiting) {
                 mm.setVisibility(View.VISIBLE);
-                mm.setText("جاري تحليل الرابط للمعاينة…");
+                mm.setText(getString(R.string.c_ovl_probing));
                 startDots(mm); // animated … dots while waiting
             } else {
                 stopDots();
@@ -618,7 +630,7 @@ public class OverlayService extends Service {
         dotsRunnable = new Runnable() {
             @Override public void run() {
                 if (panel == null || tv == null || tv.getVisibility() != View.VISIBLE) return;
-                String base = "جاري تحليل الرابط للمعاينة";
+                String base = getString(R.string.c_ovl_probing_base);
                 tv.setText(base + (dotsPhase == 0 ? "" : dotsPhase == 1 ? "." : dotsPhase == 2 ? ".." : "..."));
                 dotsPhase = (dotsPhase + 1) % 4;
                 h.postDelayed(this, 450);
@@ -641,12 +653,12 @@ public class OverlayService extends Service {
         if (meta != null) {
             meta.setVisibility(View.VISIBLE);
             String base = title == null || title.trim().length() == 0
-                    ? "جاهز — اختار الجودة واضغط تنزيل"
+                    ? getString(R.string.c_ovl_ready)
                     : title;
-            if ("image".equals(kind)) base = "البوست صور — هتتحفظ كل الصور تلقائيًا";
-            else if ("audio".equals(kind)) base = "البوست صوت/موسيقى — هيتحفظ ملف صوتي";
+            if ("image".equals(kind)) base = getString(R.string.c_ovl_kind_image);
+            else if ("audio".equals(kind)) base = getString(R.string.c_ovl_kind_audio);
             else if (audioUrl != null && audioUrl.length() > 0)
-                base = base + "\n🎵 الصوت متاح — زر «الصوت» هينزله MP3";
+                base = base + getString(R.string.c_ovl_audio_avail);
             meta.setText(base);
         }
         LinearLayout row = panel.findViewById(R.id.llQualities);
@@ -768,7 +780,7 @@ public class OverlayService extends Service {
             collapsePanel();
             stopForeground(true);
             stopSelf();
-            Toast.makeText(this, "تم إخفاء الزر العائم — ترجعه من التطبيق", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.c_ovl_hidden), Toast.LENGTH_SHORT).show();
         });
     }
 
