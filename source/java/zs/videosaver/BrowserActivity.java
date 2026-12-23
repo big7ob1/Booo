@@ -26,6 +26,11 @@ import android.widget.Toast;
  */
 public class BrowserActivity extends Activity {
 
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Loc.wrap(base));
+    }
+
     private WebView wv;
     private EditText urlInput;
     private ProgressBar pb;
@@ -111,11 +116,11 @@ public class BrowserActivity extends Activity {
         findViewById(R.id.btnReload).setOnClickListener(v -> wv.reload());
         findViewById(R.id.btnExternal).setOnClickListener(v -> {
             String cur = wv.getUrl();
-            if (cur == null) { toast("مفيش صفحة مفتوحة"); return; }
+            if (cur == null) { toast(getString(R.string.b_brw_no_page)); return; }
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(cur)));
             } catch (Exception e) {
-                toast("مفيش تطبيق يفتح الرابط ده");
+                toast(getString(R.string.b_brw_no_app_for_link));
             }
         });
         btnDownloadPage.setOnClickListener(v -> sendCurrentToDownloader());
@@ -143,12 +148,12 @@ public class BrowserActivity extends Activity {
     private void loadStartPage() {
         StringBuilder tiles = new StringBuilder();
         String[][] platforms = {
-                {"🎵", "تيك توك", "https://www.tiktok.com/"},
-                {"🐦", "تويتر / X", "https://x.com/"},
-                {"📸", "انستجرام", "https://www.instagram.com/"},
-                {"📘", "فيسبوك", "https://www.facebook.com/"},
-                {"🎬", "فيميو", "https://vimeo.com/"},
-                {"📌", "بينترست", "https://www.pinterest.com/"}
+                {"🎵", getString(R.string.b_brw_tile_tiktok), "https://www.tiktok.com/"},
+                {"🐦", getString(R.string.b_brw_tile_twitter), "https://x.com/"},
+                {"📸", getString(R.string.b_brw_tile_instagram), "https://www.instagram.com/"},
+                {"📘", getString(R.string.b_brw_tile_facebook), "https://www.facebook.com/"},
+                {"🎬", getString(R.string.b_brw_tile_vimeo), "https://vimeo.com/"},
+                {"📌", getString(R.string.b_brw_tile_pinterest), "https://www.pinterest.com/"}
         };
         for (String[] p : platforms) {
             tiles.append("<a class=\"tile\" href=\"").append(p[2]).append("\">")
@@ -176,13 +181,10 @@ public class BrowserActivity extends Activity {
                 + ".hint{margin-top:30px;color:#5A6B85;font-size:12px;text-align:center;line-height:1.8;max-width:420px}"
                 + "</style></head><body>"
                 + "<div class=\"logo\">B</div>"
-                + "<h1>متصفح Boooo</h1>"
-                + "<div class=\"sub\">تفرج وانت بتصفح، ولما توصل للفيديو اضغط<br>«نزّل من الصفحة دي» تحت</div>"
+                + "<h1>" + getString(R.string.b_brw_start_title) + "</h1>"
+                + "<div class=\"sub\">" + getString(R.string.b_brw_start_sub) + "</div>"
                 + "<div class=\"grid\">" + tiles + "</div>"
-                + "<div class=\"hint\">الزر الأخضر إلّا ما توصل لفيديو على منصة مدعومة:<br>"
-                + "تيك توك • تويتر/X • انستجرام • فيسبوك • فيميو • بينترست<br><br>"
-                + "🔑 سجّل دخولك لأي منصة هنا — جلسة الدخول هتستخدم تلقائيًا<br>"
-                + "في التحميلات، والمنشورات الخاصة هتبقى قابلة للتنزيل</div>"
+                + "<div class=\"hint\">" + getString(R.string.b_brw_start_hint) + "</div>"
                 + "</body></html>";
         wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
@@ -190,7 +192,7 @@ public class BrowserActivity extends Activity {
     /** URL bar → https:// (or DuckDuckGo search when it is not a URL). */
     private void go(String raw) {
         String t = raw == null ? "" : raw.trim();
-        if (t.length() == 0) { toast("اكتب عنوان الأول"); return; }
+        if (t.length() == 0) { toast(getString(R.string.b_brw_enter_url)); return; }
         String low = t.toLowerCase();
         String target;
         if (low.startsWith("http://") || low.startsWith("https://")) {
@@ -201,7 +203,7 @@ public class BrowserActivity extends Activity {
             try {
                 target = "https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(t, "UTF-8");
             } catch (Exception e) {
-                toast("عنوان غير صالح");
+                toast(getString(R.string.b_brw_invalid_url));
                 return;
             }
         }
@@ -217,8 +219,8 @@ public class BrowserActivity extends Activity {
                 supported ? R.drawable.bg_accent : R.drawable.bg_chip_dark);
         btnDownloadPage.setTextColor(supported ? 0xFFFFFFFF : 0xFF9FC2FF);
         btnDownloadPage.setText(supported
-                ? "نزّل من الصفحة دي ⬇ (" + LinkDetector.platformName(p) + ")"
-                : "نزّل من الصفحة دي ⬇");
+                ? getString(R.string.b_brw_dl_page_plat, LinkDetector.platformName(p))
+                : getString(R.string.b_brw_dl_page));
         View back = findViewById(R.id.btnBack);
         View fwd = findViewById(R.id.btnFwd);
         back.setEnabled(wv.canGoBack());
@@ -230,11 +232,11 @@ public class BrowserActivity extends Activity {
     /** Hands the page to the downloader — same path as sharing a link. */
     private void sendCurrentToDownloader() {
         String cur = wv.getUrl();
-        if (cur == null || cur.trim().length() == 0) { toast("مفيش صفحة مفتوحة"); return; }
-        if (cur.startsWith("data:")) { toast("افتح فيديو من المنصات الأول"); return; }
+        if (cur == null || cur.trim().length() == 0) { toast(getString(R.string.b_brw_no_page)); return; }
+        if (cur.startsWith("data:")) { toast(getString(R.string.b_brw_open_video_first)); return; }
         LinkDetector.Platform p = LinkDetector.detect(cur);
         if (p == LinkDetector.Platform.UNKNOWN) {
-            toast("الصفحة دي مش من منصة مدعومة — " + LinkDetector.supportedList());
+            toast(getString(R.string.b_brw_not_supported, LinkDetector.supportedList()));
             return;
         }
         Intent i = new Intent(this, MainActivity.class)
@@ -242,7 +244,7 @@ public class BrowserActivity extends Activity {
                 .putExtra(Intent.EXTRA_TEXT, cur)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);
-        toast("اتبعث للتطبيق — التحميل هيبدأ تلقائيًا ✓");
+        toast(getString(R.string.b_brw_sent_to_app));
     }
 
     private void toast(String s) {
