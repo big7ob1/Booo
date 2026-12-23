@@ -454,17 +454,16 @@ public class OverlayService extends Service {
         imm.showSoftInput(et, InputMethodManager.SHOW_IMPLICIT);
     }
 
-    /** Theme + dark mode applied to the floating panel (v2.0 settings). */
+    /** Aurora Orbit: the panel is a glass top-sheet (flat top edge under the
+     * status bar, rounded bottom edge) — the download CTA keeps its Aurora
+     * gradient, dark mode only darkens the glass. */
     private void applyPanelTheme() {
         if (panel == null) return;
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(darkMode ? 0xFF171B26 : 0xFF20293D);
-        float r = dp(18);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        bg.setColor(darkMode ? 0xF20E1426 : 0xF216223E);
+        bg.setCornerRadii(new float[]{0, 0, 0, 0, dp(24), dp(24), dp(24), dp(24)});
+        bg.setStroke(dp(1), 0x3396B4FF);
         panel.setBackground(bg);
-        View start = panel.findViewById(R.id.btnStart);
-        if (start != null) start.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(themeColor));
         TextView meta = panel.findViewById(R.id.tvMeta);
         if (meta != null) meta.setTextColor(darkMode ? 0xFF9AA8C2 : 0xFFC9D6EC);
     }
