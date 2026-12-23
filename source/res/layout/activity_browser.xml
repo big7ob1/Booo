@@ -17,7 +17,7 @@
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="@drawable/bg_input_dark"
-            android:hint="اكتب عنوان الموقع أو ابحث…"
+            android:hint="@string/b_lay_url_hint"
             android:imeOptions="actionGo"
             android:importantForAutofill="no"
             android:inputType="textUri"
@@ -32,7 +32,7 @@
             android:layout_width="wrap_content" android:layout_height="46dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/bg_chip_dark"
-            android:text="اذهب ↵"
+            android:text="@string/b_lay_go_btn"
             android:textColor="#9FC2FF"/>
     </LinearLayout>
 
@@ -87,7 +87,7 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1.6"
             android:background="@drawable/bg_chip_dark"
-            android:text="فتح خارجي 🔗"
+            android:text="@string/b_lay_open_external"
             android:textColor="#DCE7F5"/>
     </LinearLayout>
 
@@ -96,6 +96,6 @@
         android:layout_width="match_parent" android:layout_height="48dp"
         android:layout_margin="10dp"
         android:background="@drawable/bg_chip_dark"
-        android:text="نزّل من الصفحة دي ⬇"
+        android:text="@string/b_brw_dl_page"
         android:textColor="#9FC2FF"/>
 </LinearLayout>
