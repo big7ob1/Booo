@@ -47,7 +47,7 @@ public final class UpdateChecker {
         public String changelog = "";
         public long size = -1;
 
-        static ManifestInfo parse(String json) throws Exception {
+        static ManifestInfo parse(Context c, String json) throws Exception {
             org.json.JSONObject j = new org.json.JSONObject(json);
             ManifestInfo m = new ManifestInfo();
             m.versionCode = j.getInt("versionCode");
@@ -57,16 +57,16 @@ public final class UpdateChecker {
             m.changelog = j.optString("changelog", "");
             m.size = j.optLong("size", -1);
             if (m.versionCode <= 0 || m.apkUrl.isEmpty()) {
-                throw new Exception("ملف الإصدار غير مكتمل على السيرفر");
+                throw new Exception(c.getString(R.string.c_upd_incomplete));
             }
             return m;
         }
     }
 
     /** Fetches and parses update.json from the update server. */
-    public static ManifestInfo check() throws Exception {
+    public static ManifestInfo check(Context c) throws Exception {
         String body = HttpUtil.getString(UPDATE_URL, UA);
-        return ManifestInfo.parse(body);
+        return ManifestInfo.parse(c, body);
     }
 
     /** versionCode of the app currently installed on this device. */
@@ -99,31 +99,31 @@ public final class UpdateChecker {
      * Downloads the APK to dst following redirects manually, streaming to a
      * .part file first and reporting progress; atomic rename at the end.
      */
-    public static void download(File dst, String urlStr, ProgressCb cb) throws Exception {
+    public static void download(Context c, File dst, String urlStr, ProgressCb cb) throws Exception {
         String current = urlStr;
         for (int hop = 0; hop < 6; hop++) {
-            HttpURLConnection c = HttpUtil.open(current, UA, 20000);
+            HttpURLConnection conn = HttpUtil.open(current, UA, 20000);
             int code;
             try {
-                code = c.getResponseCode();
+                code = conn.getResponseCode();
             } catch (Exception e) {
-                try { c.disconnect(); } catch (Exception ignored) {}
-                throw new Exception("فشل الاتصال بسيرفر التحديث");
+                try { conn.disconnect(); } catch (Exception ignored) {}
+                throw new Exception(c.getString(R.string.c_upd_no_conn));
             }
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                String loc = c.getHeaderField("Location");
-                c.disconnect();
-                if (loc == null) throw new Exception("رد التوجيه بدون عنوان");
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null) throw new Exception(c.getString(R.string.c_upd_no_loc));
                 current = new java.net.URL(new java.net.URL(current), loc).toString();
                 continue;
             }
             if (code != 200) {
-                c.disconnect();
-                throw new Exception("سيرفر التحديث رد برمز HTTP " + code);
+                conn.disconnect();
+                throw new Exception(c.getString(R.string.c_upd_http_code, code));
             }
-            long total = c.getContentLength();
+            long total = conn.getContentLength();
             File tmp = new File(dst.getAbsolutePath() + ".part");
-            InputStream in = c.getInputStream();
+            InputStream in = conn.getInputStream();
             FileOutputStream out = new FileOutputStream(tmp);
             byte[] buf = new byte[16384];
             long done = 0;
@@ -139,19 +139,19 @@ public final class UpdateChecker {
             } finally {
                 try { out.close(); } catch (Exception ignored) {}
                 try { in.close(); } catch (Exception ignored) {}
-                c.disconnect();
+                conn.disconnect();
             }
             if (total > 0 && done < total) {
                 tmp.delete();
-                throw new Exception("التنزيل اتقطع — حاول تاني");
+                throw new Exception(c.getString(R.string.c_upd_interrupted));
             }
             dst.delete();
             if (!tmp.renameTo(dst)) {
-                throw new Exception("تعذر حفظ ملف التحديث");
+                throw new Exception(c.getString(R.string.c_upd_save_failed));
             }
             return;
         }
-        throw new Exception("عدد كبير من عمليات إعادة التوجيه");
+        throw new Exception(c.getString(R.string.c_upd_many_redirects));
     }
 
     // ================= integrity =================
@@ -216,7 +216,7 @@ public final class UpdateChecker {
         try {
             a.startActivity(i);
         } catch (Exception e) {
-            Toast.makeText(a, "تعذر فتح مثبت الحزم على الجهاز", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, a.getString(R.string.c_upd_install_fail), Toast.LENGTH_LONG).show();
         }
     }
 }
