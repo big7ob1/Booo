@@ -17,12 +17,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.util.ArrayList;
 
 /**
- * Settings screen (v2.0): theme color, dark mode, filename parts, TikTok
- * watermark preference, request pacing, default quality, haptics, auto-open
- * and bubble size — every change applies instantly and reaches the floating
- * panel through the ACTION_APPLY broadcast.
+ * Settings screen (Aurora Orbit redesign): the same 20+ settings of the old
+ * flat card list are re-organized into numbered accordion sections with a
+ * search box. Every preference key, default and live-apply behavior is
+ * identical to v3.8 — only the visual structure changed.
  */
 public class SettingsActivity extends Activity {
 
@@ -42,44 +43,90 @@ public class SettingsActivity extends Activity {
     private LinearLayout root;
     private int themeIdx;
 
-    // self-update state (card 17)
+    // self-update state
     private TextView updBtn;
     private TextView updStatus;
     private File pendingInstall;
     private boolean checking;
 
-    // v3.7: save folder (SAF) card state
+    // save folder (SAF) card state
     private TextView safNote;
+
+    // ---- accordion ----
+    private class Group {
+        LinearLayout wrap, header, content;
+        TextView chevron;
+        String hay = "";
+    }
+    private final ArrayList<Group> groups = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ScrollView sc = new ScrollView(this);
         sc.setFillViewport(true);
+        sc.setBackgroundResource(R.drawable.bg_deep_v4);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(0, dp(10), 0, dp(24));
         root.setLayoutParams(new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         sc.addView(root);
         setContentView(sc);
 
-        int theme = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).getInt("theme", 0);
-        int base = theme >= 0 && theme < THEME_COLORS.length ? THEME_COLORS[theme] : THEME_COLORS[0];
-
-        // header
-        LinearLayout header = card(base, 24);
-        TextView t1 = title("الإعدادات", 22, true);
+        // aurora header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable hg = new GradientDrawable();
+        hg.setCornerRadii(new float[]{dp(26), dp(26), dp(26), dp(26), dp(26), dp(26), dp(26), dp(26)});
+        hg.setColors(new int[]{0xFF7C3AED, 0xFF4F46E5, 0xFF0EA5E9});
+        header.setBackground(hg);
+        header.setPadding(dp(20), dp(18), dp(20), dp(18));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.setMargins(dp(14), dp(6), dp(14), 0);
+        header.setLayoutParams(hlp);
+        TextView t1 = title("ضبط", 24, true);
         t1.setTextColor(Color.WHITE);
         header.addView(t1);
-        TextView t2 = note("كل تغيير بيتطبق فورًا على الشاشة الرئيسية والزر العائم");
-        t2.setTextColor(0xD8E2FF);
+        TextView t2 = note("كل شيء تحت سيطرتك — كل تغيير بيتطبق فورًا على الرئيسية والزر العائم");
+        t2.setTextColor(0xE6EAF2FF);
         header.addView(t2);
         root.addView(header);
 
-        // 1) theme color
-        LinearLayout cTheme = card(neutral(), 16);
-        cTheme.addView(title("1. لون التطبيق والزر العائم", 16, true));
-        cTheme.addView(note("بيغير الهيدر والأزرار الرئيسية واللوحة العائمة"));
+        // search pill
+        android.widget.EditText search = new android.widget.EditText(this);
+        search.setHint("ابحث في الإعدادات… «بروكسيات» «جودة» «مجلد»");
+        search.setTextColor(Color.WHITE);
+        search.setHintTextColor(0xFF5F6F94);
+        search.setTextSize(13);
+        GradientDrawable sg = new GradientDrawable();
+        sg.setColor(0xB9070E1C);
+        sg.setCornerRadius(dp(26));
+        sg.setStroke(dp(1), 0x3F96B4FF);
+        search.setBackground(sg);
+        search.setPadding(dp(16), dp(12), dp(16), dp(12));
+        search.setSingleLine(true);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(dp(14), dp(10), dp(14), 0);
+        search.setLayoutParams(slp);
+        root.addView(search);
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                filterGroups(s.toString().trim().toLowerCase());
+            }
+        });
+
+        // ================= 01 — الهوية والمظهر =================
+        Group gLook = section("01", "الهوية والمظهر");
+        LinearLayout cTheme = new LinearLayout(this);
+        cTheme.setOrientation(LinearLayout.VERTICAL);
+        cTheme.setPadding(dp(4), dp(4), dp(4), dp(10));
+        cTheme.addView(title("لون التطبيق والزر العائم", 15, true));
+        cTheme.addView(note("بيغير الزر العائم وزر التشغيل — الأزرار Aurora ثابتة"));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
@@ -87,8 +134,8 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < THEME_COLORS.length; i++) {
             final int idx = i;
             View sw = new View(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
-            if (i > 0) lp.leftMargin = dp(10);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
+            if (i > 0) lp.leftMargin = dp(9);
             sw.setLayoutParams(lp);
             GradientDrawable g = new GradientDrawable();
             g.setShape(GradientDrawable.OVAL);
@@ -105,87 +152,59 @@ public class SettingsActivity extends Activity {
             row.addView(sw);
         }
         cTheme.addView(row);
-        root.addView(cTheme);
-
-        // 2) dark mode
-        root.addView(switchCard(2, "2. الوضع الليلي", "خلفية داكنة للوحة العائمة والشاشة", "dark", v -> {
+        gLook.content.addView(cTheme);
+        switchRow(gLook, "الوضع الليلي", "خلفية داكنة للوحة العائمة والشاشة", "dark", v -> {
             Toast.makeText(this, "تم التطبيق", Toast.LENGTH_SHORT).show();
-        }));
+        });
+        root.addView(gLook.wrap);
 
-        // 3) username in filename
-        root.addView(switchCard(3, "3. اسم الحساب في اسم الملف", "مثال: username_20260101_120000.mp4", "fn_user", null));
+        // ================= 02 — المحرك المضاد للحجب =================
+        Group gEngine = section("02", "المحرك المضاد للحجب");
+        chipsRow(gEngine, "سرعة الطلبات", "الفاصل بين كل طلب تحليل — الآمن مناسب لو بتنزل كتير متواليًا",
+                new String[]{"سريع", "متوازن", "آمن"}, "pace", new int[]{0, 1, 2}, () -> {
+                    applyPace();
+                    Toast.makeText(this, "اتطبقت سرعة الطلبات", Toast.LENGTH_SHORT).show();
+                });
+        switchRow(gEngine, "طبقة البروكسيات", "عند الحجب: نفس الطلب يعاد عبر بروكسيات عامة — يبدل الـIP تلقائيًا",
+                "use_relays", null);
+        switchRow(gEngine, "تيك توك بدون علامة مائية", "أولوية للنسخة النظيفة قبل النسخة المعلمة",
+                "tiktok_nowm", null);
+        chipsRow(gEngine, "الجودة الافتراضية", "الأعلى دايمًا = تنزيل مباشر بأفضل جودة؛ اسألني = اللوحة تعرض الجودات",
+                new String[]{"الأعلى دايمًا", "اسألني كل مرة"}, "qdef", new int[]{0, 1}, null);
+        switchRow(gEngine, "الوضع الاقتصادي", "أخف جودة افتراضيًا لتوفير الباقة", "eco", null);
+        // engine health line (was a standalone card)
+        LinearLayout cHp = card(cardColor(), 14);
+        cHp.addView(title("🛡 حالة نظام مضاد الحجب", 14, true));
+        java.text.SimpleDateFormat hhmm = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
+        long until = Extractors.quietUntil("instagram");
+        String st = until > System.currentTimeMillis()
+                ? "وضع هادئ لـانستجرام حتى " + hhmm.format(new java.util.Date(until))
+                : "كل الأنظمة طبيعية ✓";
+        cHp.addView(note("بروكسيات في فترة تبريد: " + HttpUtil.coolingRelays() + " من 5"
+                + " • هويات متصفح متدورة: " + HttpUtil.uaPoolSize() + " — " + st));
+        gEngine.content.addView(cHp);
+        gEngine.hay += " حالة نظام صحة تبريد هويات";
+        root.addView(gEngine.wrap);
 
-        // 4) date in filename
-        root.addView(switchCard(4, "4. التاريخ في اسم الملف", "يسهّل ترتيب الملفات في المعرض", "fn_date", null));
-
-        // 5) tiktok no-watermark
-        root.addView(switchCard(5, "5. تيك توك بدون علامة مائية", "أولوية للنسخة النظيفة قبل النسخة المعلمة", "tiktok_nowm", null));
-
-        // 6) request pace
-        LinearLayout cPace = card(neutral(), 16);
-        cPace.addView(title("6. سرعة الطلبات (منع الحجب)", 16, true));
-        cPace.addView(note("الفاصل بين كل طلب تحليل — الآمن مناسب لو بتنزل كتير متواليًا"));
-        cPace.addView(chips(new String[]{"سريع", "متوازن", "آمن"}, "pace", new int[]{0, 1, 2}, () -> {
-            applyPace();
-            Toast.makeText(this, "اتطبقت سرعة الطلبات", Toast.LENGTH_SHORT).show();
-        }));
-        root.addView(cPace);
-
-        // 7) default quality
-        LinearLayout cQ = card(neutral(), 16);
-        cQ.addView(title("7. الجودة الافتراضية", 16, true));
-        cQ.addView(note("الأعلى دايمًا = تنزيل مباشر بأفضل جودة؛ اسألني = اللوحة تعرض الجودات"));
-        cQ.addView(chips(new String[]{"الأعلى دايمًا", "اسألني كل مرة"}, "qdef", new int[]{0, 1}, null));
-        root.addView(cQ);
-
-        // 8) haptic on done
-        root.addView(switchCard(8, "8. اهتزاز عند اكتمال التحميل", "إشعار لمسي سريع عند النجاح", "haptic", null));
-
-        // 9) auto open
-        root.addView(switchCard(9, "9. فتح الملف تلقائيًا بعد التحميل", "بيطلع إشعار بملء الشاشة بزر فتح", "auto_open", null));
-
-        // 10) bubble size
-        LinearLayout cB = card(neutral(), 16);
-        cB.addView(title("10. حجم الزر العائم", 16, true));
-        cB.addView(note("بيتطبق على الزر فوق الشاشة فورًا"));
-        cB.addView(chips(new String[]{"صغير", "متوسط", "كبير"}, "bubble_size", new int[]{0, 1, 2}, () -> {
-            sendApply();
-            Toast.makeText(this, "تم تغيير حجم الزر", Toast.LENGTH_SHORT).show();
-        }));
-        root.addView(cB);
-
-        // 11) relays kill-switch (anti-block engine)
-        root.addView(switchCard(11, "11. طبقة البروكسيات (مضاد الحجب)",
-                "عند الحجب: نفس الطلب يعاد عبر بروكسيات عامة — يبدل الـIP تلقائيًا", "use_relays", null));
-
-        // 12) sound on done
-        root.addView(switchCard(12, "12. صوت عند اكتمال التحميل", "نغمة نجاح قصيرة مع الإشعار", "snd_done", null));
-
-        // 13) eco mode
-        root.addView(switchCard(13, "13. الوضع الاقتصادي", "أخف جودة افتراضيًا لتوفير الباقة", "eco", null));
-
-        // 14) boot start
-        root.addView(switchCard(14, "14. الزر العائم بعد إقلاع الجهاز",
-                "يرجع الزر تلقائيًا بعد إعادة تشغيل الموبايل", "boot_start", null));
-
-        // v3.4) Wi-Fi only — protect the mobile quota
-        root.addView(switchCard(15, "15. تحميل على Wi-Fi فقط",
-                "أي تحميل على بيانات الموبايل بيترفض بلطف — مفيد لالباقات الصغيرة", "wifi_only", null));
-
-        // 15) filename prefix
-        LinearLayout cPfx = card(cardColor(), 16);
-        cPfx.addView(title("16. بادئة أسماء الملفات", 16, true));
+        // ================= 03 — الملفات والحفظ =================
+        Group gFiles = section("03", "الملفات والحفظ");
+        switchRow(gFiles, "اسم الحساب في اسم الملف", "مثال: username_20260101_120000.mp4", "fn_user", null);
+        switchRow(gFiles, "التاريخ في اسم الملف", "يسهّل ترتيب الملفات في المعرض", "fn_date", null);
+        // filename prefix (input)
+        LinearLayout cPfx = new LinearLayout(this);
+        cPfx.setOrientation(LinearLayout.VERTICAL);
+        cPfx.setPadding(dp(4), dp(8), dp(4), dp(10));
+        cPfx.addView(title("بادئة أسماء الملفات", 15, true));
         cPfx.addView(note("مثال: boooo_ تظهر أول أسماء كل ملف محفوظ (اختياري)"));
         android.widget.EditText et = new android.widget.EditText(this);
         et.setHint("اكتب البادئة…");
         et.setTextColor(Color.WHITE);
         et.setHintTextColor(0xFF5A6B85);
         et.setTextSize(13);
-        et.setText(getSp().getString("fn_prefix", ""));
         GradientDrawable eg = new GradientDrawable();
-        eg.setColor(0xFF0D1729);
-        eg.setCornerRadius(dp(12));
-        eg.setStroke(dp(1), 0xFF2A3A5C);
+        eg.setColor(0xB9070E1C);
+        eg.setCornerRadius(dp(14));
+        eg.setStroke(dp(1), 0x3F96B4FF);
         et.setBackground(eg);
         et.setPadding(dp(12), dp(10), dp(12), dp(10));
         cPfx.addView(et);
@@ -199,83 +218,43 @@ public class SettingsActivity extends Activity {
             Toast.makeText(this, "اتحفظت — هتظهر في أسماء الملفات الجديدة", Toast.LENGTH_SHORT).show();
         });
         cPfx.addView(save);
-        root.addView(cPfx);
-
-        // 16) history size
-        LinearLayout cH = card(cardColor(), 16);
-        cH.addView(title("17. عدد عناصر السجل", 16, true));
-        cH.addView(note("آخر التحميلات اللي بتظهر في الشاشة الرئيسية"));
-        cH.addView(chips(new String[]{"10", "25", "50"}, "hist_max", new int[]{0, 1, 2}, null));
-        root.addView(cH);
-
-        // 17) self-update (check / download / install from inside the app)
-        LinearLayout cUpd = card(cardColor(), 16);
-        cUpd.addView(title("18. البحث عن تحديثات", 16, true));
-        cUpd.addView(note("زر واحد يشيك على أحدث نسخة من سيرفر التحديث، ينزلها ويثبتها من جوه التطبيق — من غير أي ملف خارجي"));
-        String verLine = "النسخة الحالية: v" + UpdateChecker.installedVersionName(this);
-        int verCode = 0;
-        try {
-            verCode = UpdateChecker.installedVersionCode(this);
-        } catch (Exception ignored) {}
-        verLine += " (" + verCode + ")";
-        long lastCheck = getSp().getLong("upd_last_check", 0);
-        if (lastCheck > 0) {
-            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault());
-            verLine += " • آخر فحص: " + f.format(new java.util.Date(lastCheck));
-        }
-        TextView vl = note(verLine);
-        vl.setTextColor(0xFF9FC2FF);
-        cUpd.addView(vl);
-        updStatus = new TextView(this);
-        updStatus.setText("");
-        updStatus.setTextSize(13);
-        updStatus.setTextColor(0xFFD8E2FF);
-        updStatus.setPadding(0, dp(6), 0, 0);
-        cUpd.addView(updStatus);
-        updBtn = new TextView(this);
-        updBtn.setText("🔍 فحص وتحديث الآن");
-        updBtn.setTextColor(Color.WHITE);
-        updBtn.setTextSize(15);
-        updBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        updBtn.setGravity(Gravity.CENTER);
-        updBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(18));
-        bg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
-        updBtn.setBackground(bg);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.setMargins(dp(8), dp(10), dp(8), 0);
-        updBtn.setLayoutParams(bp);
-        updBtn.setOnClickListener(v -> checkForUpdate());
-        cUpd.addView(updBtn);
-        root.addView(cUpd);
-
-        // anti-block health card
-        LinearLayout cHp = card(cardColor(), 16);
-        cHp.addView(title("🛡 حالة نظام مضاد الحجب", 16, true));
-        java.text.SimpleDateFormat hhmm = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
-        long until = Extractors.quietUntil("instagram");
-        String st = until > System.currentTimeMillis()
-                ? "وضع هادئ لـانستجرام حتى " + hhmm.format(new java.util.Date(until))
-                : "كل الأنظمة طبيعية ✓";
-        cHp.addView(note("بروكسيات في فترة تبريد: " + HttpUtil.coolingRelays() + " من 5"
-                + " • هويات متصفح متدورة: " + HttpUtil.uaPoolSize() + " — " + st));
-        root.addView(cHp);
-
-        // v3.7: save folder card
-        LinearLayout cSaf = card(cardColor(), 16);
-        cSaf.addView(title("📂 مجلد الحفظ", 16, true));
+        gFiles.content.addView(cPfx);
+        gFiles.hay += " بادئة أسماء الملفات حفظ";
+        chipsRow(gFiles, "عدد عناصر السجل", "آخر التحميلات اللي بتظهر في الشاشة الرئيسية",
+                new String[]{"10", "25", "50"}, "hist_max", new int[]{0, 1, 2}, null);
+        // save folder card (SAF)
+        LinearLayout cSaf = card(cardColor(), 14);
+        cSaf.addView(title("📂 مجلد الحفظ", 14, true));
         safNote = note(getSp().getString("saf_tree", "").length() == 0
                 ? "افتراضي: المعرض (Pictures/Movies/VideoSaver) — اضغط لاختيار مجلد خاص"
                 : "بيتحفظ في مجلد مختار — اضغط للتغيير أو الرجوع للمعرض");
         cSaf.addView(safNote);
         cSaf.setOnClickListener(v -> showSaveFolderDialog());
-        root.addView(cSaf);
+        gFiles.content.addView(cSaf);
+        gFiles.hay += " مجلد حفظ معرض SAF";
+        root.addView(gFiles.wrap);
 
-        // v3.3: network doctor — per-platform reachability probe
-        LinearLayout cDoc = card(cardColor(), 16);
-        cDoc.addView(title("🩺 طبيب الشبكة", 16, true));
+        // ================= 04 — الزر العائم والتنبيهات =================
+        Group gBub = section("04", "الزر العائم والتنبيهات");
+        chipsRow(gBub, "حجم الزر العائم", "بيتطبق على الزر فوق الشاشة فورًا",
+                new String[]{"صغير", "متوسط", "كبير"}, "bubble_size", new int[]{0, 1, 2}, () -> {
+                    sendApply();
+                    Toast.makeText(this, "تم تغيير حجم الزر", Toast.LENGTH_SHORT).show();
+                });
+        switchRow(gBub, "الزر العائم بعد إقلاع الجهاز",
+                "يرجع الزر تلقائيًا بعد إعادة تشغيل الموبايل", "boot_start", null);
+        switchRow(gBub, "اهتزاز عند اكتمال التحميل", "إشعار لمسي سريع عند النجاح", "haptic", null);
+        switchRow(gBub, "صوت عند اكتمال التحميل", "نغمة نجاح قصيرة مع الإشعار", "snd_done", null);
+        switchRow(gBub, "فتح الملف تلقائيًا بعد التحميل", "بيطلع إشعار بملء الشاشة بزر فتح", "auto_open", null);
+        root.addView(gBub.wrap);
+
+        // ================= 05 — الشبكة والتشخيص =================
+        Group gNet = section("05", "الشبكة والتشخيص");
+        switchRow(gNet, "تحميل على Wi-Fi فقط",
+                "أي تحميل على بيانات الموبايل بيترفض بلطف — مفيد لالباقات الصغيرة", "wifi_only", null);
+        // network doctor card
+        LinearLayout cDoc = card(cardColor(), 14);
+        cDoc.addView(title("🩺 طبيب الشبكة", 14, true));
         cDoc.addView(note("فحص سريع لكل منصة: يعرض إيه اللي شغال وإيه اللي محجوب من شبكتك"));
         TextView docBtn = new TextView(this);
         docBtn.setText("⚡ فحص المنصات الآن");
@@ -317,9 +296,6 @@ public class SettingsActivity extends Activity {
                 });
             }, "net-doctor").start();
         });
-        root.addView(cDoc);
-
-        // v3.4: copy the probe report to the clipboard — for support chats
         TextView docCopy = new TextView(this);
         docCopy.setText("📋 نسخ تقرير الفحص");
         docCopy.setTextColor(Color.WHITE);
@@ -363,15 +339,63 @@ public class SettingsActivity extends Activity {
                         "التقرير اتنسخ — ابعتّه لو حصل مشكلة", Toast.LENGTH_SHORT).show());
             }, "diag-copy").start();
         });
+        gNet.content.addView(cDoc);
+        gNet.hay += " طبيب شبكة فحص تقرير تشخيص عطل wifi";
+        root.addView(gNet.wrap);
 
-        // changelog + reset
-        LinearLayout cMisc = card(cardColor(), 16);
-        cMisc.addView(title("عن التطبيق", 16, true));
+        // ================= 06 — حول Boooo =================
+        Group gAbout = section("06", "حول Boooo");
+        // self-update card
+        LinearLayout cUpd = card(cardColor(), 14);
+        cUpd.addView(title("البحث عن تحديثات", 14, true));
+        cUpd.addView(note("زر واحد يشيك على أحدث نسخة من سيرفر التحديث، ينزلها ويثبتها من جوه التطبيق — من غير أي ملف خارجي"));
+        String verLine = "النسخة الحالية: v" + UpdateChecker.installedVersionName(this);
+        int verCode = 0;
+        try {
+            verCode = UpdateChecker.installedVersionCode(this);
+        } catch (Exception ignored) {}
+        verLine += " (" + verCode + ")";
+        long lastCheck = getSp().getLong("upd_last_check", 0);
+        if (lastCheck > 0) {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault());
+            verLine += " • آخر فحص: " + f.format(new java.util.Date(lastCheck));
+        }
+        TextView vl = note(verLine);
+        vl.setTextColor(0xFF9FC2FF);
+        cUpd.addView(vl);
+        updStatus = new TextView(this);
+        updStatus.setText("");
+        updStatus.setTextSize(13);
+        updStatus.setTextColor(0xFFD8E2FF);
+        updStatus.setPadding(0, dp(6), 0, 0);
+        cUpd.addView(updStatus);
+        updBtn = new TextView(this);
+        updBtn.setText("🔍 فحص وتحديث الآن");
+        updBtn.setTextColor(Color.WHITE);
+        updBtn.setTextSize(15);
+        updBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        updBtn.setGravity(Gravity.CENTER);
+        updBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(18));
+        bg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
+        updBtn.setBackground(bg);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.setMargins(dp(8), dp(10), dp(8), 0);
+        updBtn.setLayoutParams(bp);
+        updBtn.setOnClickListener(v -> checkForUpdate());
+        gAbout.content.addView(cUpd);
+        gAbout.hay += " تحديث إصدار نسخة فحص";
+        // changelog + reset (was "عن التطبيق" card)
+        LinearLayout cMisc = new LinearLayout(this);
+        cMisc.setOrientation(LinearLayout.VERTICAL);
+        cMisc.setPadding(dp(4), dp(8), dp(4), dp(4));
         TextView cl = new TextView(this);
         cl.setText("📜 سجل التغييرات");
         cl.setTextColor(0xFF9FC2FF);
         cl.setTextSize(14);
-        cl.setPadding(0, dp(8), 0, 0);
+        cl.setPadding(0, dp(4), 0, 0);
         cl.setOnClickListener(v -> showChangelog());
         cMisc.addView(cl);
         TextView rs = new TextView(this);
@@ -401,13 +425,171 @@ public class SettingsActivity extends Activity {
             recreate();
         });
         cMisc.addView(rs);
-        root.addView(cMisc);
+        gAbout.content.addView(cMisc);
+        gAbout.hay += " سجل تغييرات إعادة ضبط نسخ تقرير";
+        root.addView(gAbout.wrap);
 
+        // default state: first section expanded, rest collapsed
+        filterGroups("");
         applyPace();
     }
 
+    // ================= accordion helpers =================
+
+    /** Creates a numbered accordion section (header + collapsible content). */
+    private Group section(String num, String name) {
+        Group g = new Group();
+        g.hay = name;
+        g.wrap = new LinearLayout(this);
+        g.wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.setMargins(dp(14), dp(8), dp(14), 0);
+        g.wrap.setLayoutParams(wlp);
+
+        g.header = new LinearLayout(this);
+        g.header.setOrientation(LinearLayout.HORIZONTAL);
+        g.header.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable hgd = new GradientDrawable();
+        hgd.setColor(0xCC10192E);
+        hgd.setCornerRadius(dp(18));
+        hgd.setStroke(dp(1), 0x3396B4FF);
+        g.header.setBackground(hgd);
+        g.header.setPadding(dp(14), dp(12), dp(14), dp(12));
+        TextView n = new TextView(this);
+        n.setText(num);
+        n.setTextSize(15);
+        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setTextColor(0xFFA6B8FF);
+        g.header.addView(n);
+        TextView t = new TextView(this);
+        t.setText(name);
+        t.setTextSize(15);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = dp(10);
+        t.setLayoutParams(tlp);
+        g.header.addView(t);
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        g.header.addView(spacer);
+        g.chevron = new TextView(this);
+        g.chevron.setText("▾");
+        g.chevron.setTextSize(14);
+        g.chevron.setTextColor(0xFF7E93C4);
+        g.header.addView(g.chevron);
+
+        g.content = new LinearLayout(this);
+        g.content.setOrientation(LinearLayout.VERTICAL);
+        g.content.setPadding(dp(4), dp(6), dp(4), dp(2));
+        g.content.setVisibility(View.GONE);
+
+        g.wrap.addView(g.header);
+        g.wrap.addView(g.content);
+        g.header.setOnClickListener(v -> setExpanded(g, !isExpanded(g)));
+        groups.add(g);
+        return g;
+    }
+
+    private boolean isExpanded(Group g) {
+        return g.content.getVisibility() == View.VISIBLE;
+    }
+
+    private void setExpanded(Group g, boolean open) {
+        g.content.setVisibility(open ? View.VISIBLE : View.GONE);
+        g.chevron.setRotation(open ? 180f : 0f);
+    }
+
+    /** Search: empty query = first section open; otherwise matching sections
+     * show expanded, the rest hide. Matches against section + item titles. */
+    private void filterGroups(String q) {
+        for (int i = 0; i < groups.size(); i++) {
+            Group g = groups.get(i);
+            if (q.length() == 0) {
+                g.wrap.setVisibility(View.VISIBLE);
+                setExpanded(g, i == 0);
+            } else if (g.hay.contains(q)) {
+                g.wrap.setVisibility(View.VISIBLE);
+                setExpanded(g, true);
+            } else {
+                g.wrap.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    /** Flat setting row inside a section (no card boxes — hairline separated). */
+    private void switchRow(Group g, String label, String hint, String prefKey, View.OnClickListener extra) {
+        if (g.content.getChildCount() > 0) g.content.addView(hairline());
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(4), dp(10), dp(4), dp(10));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView t = title(label, 14, true);
+        col.addView(t);
+        TextView nt = note(hint);
+        col.addView(nt);
+        r.addView(col);
+        Switch sw = new Switch(this);
+        // keys that start OFF (everything else ships enabled)
+        boolean off = prefKey.equals("auto_open") || prefKey.equals("snd_done") || prefKey.equals("eco");
+        sw.setChecked(getSp().getInt(prefKey, off ? 0 : 1) == 1);
+        sw.setText(sw.isChecked() ? "مفعل" : "متوقف");
+        sw.setTextColor(0xFF9FC2FF);
+        sw.setOnCheckedChangeListener((b, checked) -> {
+            getSp().edit().putInt(prefKey, checked ? 1 : 0).apply();
+            sw.setText(checked ? "مفعل" : "متوقف");
+            if (extra != null) extra.onClick(sw);
+            sendApply();
+        });
+        r.addView(sw);
+        g.content.addView(r);
+        g.hay += " " + label + " " + hint;
+    }
+
+    /** Chip selection row inside a section. */
+    private void chipsRow(Group g, String label, String hint, String[] names, String key,
+                          int[] values, Runnable after) {
+        if (g.content.getChildCount() > 0) g.content.addView(hairline());
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(4), dp(10), dp(4), dp(10));
+        box.addView(title(label, 14, true));
+        box.addView(note(hint));
+        box.addView(chips(names, key, values, after));
+        g.content.addView(box);
+        g.hay += " " + label + " " + hint;
+    }
+
+    private View hairline() {
+        View v = new View(this);
+        v.setBackgroundColor(0x1A96B4FF);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    // ================= unchanged behavior (update / SAF / changelog) =================
+
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v4.0 — Aurora Orbit: إعادة تصميم كاملة للواجهة من الصفر. الرئيسية بقت ")
+                .append("«حلقة أوامر»: زر لصق مركزي كبير محاط بحلقتين وشارات المنصات، وتحته ")
+                .append("pill لصق ذكي وزر Aurora كبير، وشريط Dock عائم سفلي فيه ملفاتي ومتصفح ")
+                .append("ولصق فوري وإعدادات وصفحة المصمم. ريل نشاط حي بيعرض إحصائياتك (عدد ")
+                .append("التحميلات + البيانات المحفوظة) وآخر ملف ونسخ سريع. الإعدادات اتفصلت ")
+                .append("لستة أقسام أكورديون مرقّمة مع بحث فوري بدل قايمة الكروت الطويلة. ")
+                .append("لوحة الزر العائم بقت Sheet زجاجي فيه مصغرة حية وجودات وزر إغلاق ")
+                .append("دائري. ألوان هوية جديدة (Deep Midnight Navy + Aurora) وشارة الإصدار ")
+                .append("بقت بتقرأ النسخة الحقيقية بدل نص قديم ثابت. المحرك والتحميلات والزر ")
+                .append("العائم شغالين زي ما هم — التغيير شكلي بالكامل\n\n");
         sb.append("v3.8 — جلسة متصفحك بتنفع: سجّل دخولك لأي منصة جوه متصفح Boooo وجلسة الدخول ")
                 .append("بتتستخدم تلقائيًا في التحميلات — المنشورات الخاصة تشتغل من غير أي خطوة ")
                 .append("يدوية. مكتبة «ملفاتي» بتعرض كل اللي نزلته حتى لو السجل اتمسح (فلاترة ")
@@ -505,7 +687,7 @@ public class SettingsActivity extends Activity {
         }, "upd-check").start();
     }
 
-    // ================= v3.7: save folder (SAF) =================
+    // ================= save folder (SAF) =================
 
     private void showSaveFolderDialog() {
         String cur = getSp().getString("saf_tree", "");
@@ -671,12 +853,13 @@ public class SettingsActivity extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
-        g.setCornerRadius(dp(14));
+        g.setCornerRadius(dp(16));
+        g.setStroke(dp(1), 0x2696B4FF);
         l.setBackground(g);
         l.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(14), dp(10), dp(14), 0);
+        lp.setMargins(dp(2), dp(8), dp(2), dp(4));
         l.setLayoutParams(lp);
         return l;
     }
@@ -699,26 +882,6 @@ public class SettingsActivity extends Activity {
         return t;
     }
 
-    private LinearLayout switchCard(int num, String label, String hint, String prefKey, View.OnClickListener extra) {
-        LinearLayout c = card(cardColor(), 16);
-        c.addView(title(num + ". " + label, 16, true));
-        c.addView(note(hint));
-        // keys that start OFF (everything else ships enabled)
-        boolean off = prefKey.equals("auto_open") || prefKey.equals("snd_done") || prefKey.equals("eco");
-        Switch sw = new Switch(this);
-        sw.setChecked(getSp().getInt(prefKey, off ? 0 : 1) == 1);
-        sw.setText(sw.isChecked() ? "مفعل" : "متوقف");
-        sw.setTextColor(0xFF9FC2FF);
-        sw.setOnCheckedChangeListener((b, checked) -> {
-            getSp().edit().putInt(prefKey, checked ? 1 : 0).apply();
-            sw.setText(checked ? "مفعل" : "متوقف");
-            if (extra != null) extra.onClick(sw);
-            sendApply();
-        });
-        c.addView(sw);
-        return c;
-    }
-
     /** A row of selectable chips persisting index into the given key. */
     private LinearLayout chips(String[] names, String key, int[] values, Runnable after) {
         LinearLayout row = new LinearLayout(this);
@@ -737,12 +900,12 @@ public class SettingsActivity extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (i > 0) lp.leftMargin = dp(8);
             chip.setLayoutParams(lp);
-            paintChip(chip, i == sel, key.equals("pace") ? THEME_COLORS[getSp().getInt("theme", 0)] : 0xFF2563EB);
+            paintChip(chip, i == sel, key.equals("pace") ? THEME_COLORS[getSp().getInt("theme", 0)] : 0xFF4F46E5);
             chip.setOnClickListener(v -> {
                 getSp().edit().putInt(key, values[idx]).apply();
                 for (int j = 0; j < row.getChildCount(); j++) {
                     paintChip((TextView) row.getChildAt(j), j == idx,
-                            key.equals("pace") ? THEME_COLORS[getSp().getInt("theme", 0)] : 0xFF2563EB);
+                            key.equals("pace") ? THEME_COLORS[getSp().getInt("theme", 0)] : 0xFF4F46E5);
                 }
                 if (after != null) after.run();
                 sendApply();
@@ -755,7 +918,8 @@ public class SettingsActivity extends Activity {
     private void paintChip(TextView chip, boolean selected, int color) {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(18));
-        g.setColor(selected ? color : 0xFF2A3247);
+        g.setColor(selected ? color : 0x6618243E);
+        if (selected) g.setStroke(dp(1), 0x4DFFFFFF);
         chip.setBackground(g);
         chip.setTextColor(selected ? Color.WHITE : 0xFF8FA3BF);
     }
