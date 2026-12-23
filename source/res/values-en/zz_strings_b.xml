@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- i18n batch B: English translations for zz_strings_b (same keys). -->
+<resources>
+
+    <!-- ===== MainActivity (b_main_) ===== -->
+    <string name="b_main_state_done">Done: %1$s</string>
+    <string name="b_main_state_fail">Failed: %1$s</string>
+    <string name="b_main_no_link_copy">No valid link to copy</string>
+    <string name="b_main_clean_copied">Clean link copied ✓</string>
+    <string name="b_main_share_text">Boooo — download videos from %1$s with a floating button over your screen — designed and developed by Mahmoud Sawan</string>
+    <string name="b_main_share_app">Share the app</string>
+    <string name="b_main_platform_badge">Platform: %1$s %2$s — supported ✓</string>
+    <string name="b_main_bubble_hidden">Floating button hidden</string>
+    <string name="b_main_bubble_not_running">The floating button is not running</string>
+    <string name="b_main_clipboard_found">Found a link in the clipboard — tap download ✓</string>
+    <string name="b_main_hist_hidden">History hidden</string>
+    <string name="b_main_no_saved_files">No saved files yet</string>
+    <string name="b_main_open_failed">Could not open the file</string>
+    <string name="b_main_chip_all">All</string>
+    <string name="b_main_chip_today">Today</string>
+    <string name="b_main_chip_week">Week</string>
+    <string name="b_main_chip_month">Month</string>
+    <string name="b_main_export_chip">📤 Export</string>
+    <string name="b_main_export_empty">History is empty — nothing to export</string>
+    <string name="b_main_export_file_title">Boooo — download history (%1$d)</string>
+    <string name="b_main_export_done">History exported to Download/VideoSaver ✓</string>
+    <string name="b_main_export_failed">Export failed</string>
+    <string name="b_main_share_file">Share file</string>
+    <string name="b_main_share_open_failed">Could not open sharing</string>
+    <string name="b_main_redownload_started">Started a new download from the same link</string>
+    <string name="b_main_hist_entry_deleted">Removed from history</string>
+    <string name="b_main_hist_cleared">History cleared — the files themselves are still on the device</string>
+    <string name="b_main_search_hint">Type a word — e.g. TikTok or mp3</string>
+    <string name="b_main_search_title">Search history</string>
+    <string name="b_main_search_ok">Filter</string>
+    <string name="b_main_filter_all">Showing all items</string>
+    <string name="b_main_filter_applied">Filter: %1$s</string>
+    <string name="b_main_cancel">Cancel</string>
+    <string name="b_main_paste_done">Link pasted ✓</string>
+    <string name="b_main_clipboard_empty">Clipboard is empty</string>
+    <string name="b_main_paste_first">Paste a link first</string>
+    <string name="b_main_supported_list">Currently supported: %1$s</string>
+    <string name="b_main_dl_started_from">Download started from %1$s…</string>
+    <string name="b_main_batch_queued">%1$d links queued — they will download one after another</string>
+    <string name="b_main_unsupported_skipped">%1$d link from an unsupported platform was skipped</string>
+    <string name="b_main_audio_extracting">Extracting audio from %1$s…</string>
+    <string name="b_main_overlay_perm_needed">Enable the display-over-other-apps permission, then come back and tap again</string>
+    <string name="b_main_bubble_shown">The floating button is now on your screen</string>
+
+    <!-- ===== LibraryActivity (b_lib_) ===== -->
+    <string name="b_lib_back">↩ Back</string>
+    <string name="b_lib_title">📁 My files</string>
+    <string name="b_lib_chip_video">🎬 Video</string>
+    <string name="b_lib_chip_images">🖼 Images</string>
+    <string name="b_lib_chip_audio">🎵 Audio</string>
+    <string name="b_lib_no_name">(no name)</string>
+    <string name="b_lib_count_summary">%1$d files — total size %2$s</string>
+    <string name="b_lib_empty_saf">No files in this filter yet\nEverything you download from Boooo (or from your chosen folder) will appear here automatically</string>
+    <string name="b_lib_empty">No files in this filter yet\nEverything you download from Boooo will appear here automatically</string>
+    <string name="b_lib_saf_note">" • your chosen folder"</string>
+    <string name="b_lib_no_app">No app can open this type</string>
+    <string name="b_lib_delete_title">Delete file?</string>
+    <string name="b_lib_delete_msg">%1$s\n\nIt will be deleted from the device permanently — not just from the list</string>
+    <string name="b_lib_delete_ok">Delete</string>
+    <string name="b_lib_deleted">File deleted from the device</string>
+    <string name="b_lib_delete_failed">Could not delete — your system is blocking the deletion of this file</string>
+
+    <!-- ===== DesignerActivity (b_des_) ===== -->
+    <string name="b_des_name">Mahmoud Sawan</string>
+    <string name="b_des_role">Designer and developer — Boooo</string>
+    <string name="b_des_badge">Aurora Bento design — version v3.0</string>
+    <string name="b_des_call_hint">Tap to call directly</string>
+    <string name="b_des_call_failed">Could not open the dialer</string>
+    <string name="b_des_whatsapp_title">WhatsApp +201091232230</string>
+    <string name="b_des_whatsapp_hint">Instant messaging</string>
+    <string name="b_des_whatsapp_failed">Could not open WhatsApp</string>
+    <string name="b_des_footer1">Every detail of the Boooo interface — from the colors to the effects —</string>
+    <string name="b_des_footer2">designed and hand-crafted by Mahmoud Sawan</string>
+    <string name="b_des_copyright">Boooo © Mahmoud Sawan</string>
+
+    <!-- ===== BrowserActivity (b_brw_) ===== -->
+    <string name="b_brw_no_page">No page open</string>
+    <string name="b_brw_no_app_for_link">No app can open this link</string>
+    <string name="b_brw_tile_tiktok">TikTok</string>
+    <string name="b_brw_tile_twitter">Twitter / X</string>
+    <string name="b_brw_tile_instagram">Instagram</string>
+    <string name="b_brw_tile_facebook">Facebook</string>
+    <string name="b_brw_tile_vimeo">Vimeo</string>
+    <string name="b_brw_tile_pinterest">Pinterest</string>
+    <string name="b_brw_start_title">Boooo browser</string>
+    <string name="b_brw_start_sub">Watch while you browse — when you reach a video, tap&lt;br&gt;“Download from this page” below</string>
+    <string name="b_brw_start_hint">The green button lights up when you reach a video on a supported platform:&lt;br&gt;TikTok • Twitter/X • Instagram • Facebook • Vimeo • Pinterest&lt;br&gt;&lt;br&gt;🔑 Log in to any platform here — the login session is used automatically&lt;br&gt;in downloads, and private posts become downloadable</string>
+    <string name="b_brw_enter_url">Type an address first</string>
+    <string name="b_brw_invalid_url">Invalid address</string>
+    <string name="b_brw_dl_page_plat">Download from this page ⬇ (%1$s)</string>
+    <string name="b_brw_dl_page">Download from this page ⬇</string>
+    <string name="b_brw_open_video_first">Open a video from the platforms first</string>
+    <string name="b_brw_not_supported">This page is not from a supported platform — %1$s</string>
+    <string name="b_brw_sent_to_app">Sent to the app — the download will start automatically ✓</string>
+
+    <!-- ===== layouts (b_lay_) ===== -->
+    <string name="b_lay_headline">Where to\ndownload today?</string>
+    <string name="b_lay_tagline">Paste any link — the engine handles the rest</string>
+    <string name="b_lay_ready_paste">Ready to paste</string>
+    <string name="b_lay_smart_paste">Smart paste</string>
+    <string name="b_lay_audio_btn">Audio 🎧</string>
+    <string name="b_lay_activity_title">Live activity</string>
+    <string name="b_lay_stat_dl">Downloads 📥</string>
+    <string name="b_lay_stat_mb">Data saved 💾</string>
+    <string name="b_lay_open_last">Last file 📂</string>
+    <string name="b_lay_copy">Copy 🧷</string>
+    <string name="b_lay_trips_title">Recent journeys</string>
+    <string name="b_lay_hist_btn">History 👁</string>
+    <string name="b_lay_hist_title">Latest downloads</string>
+    <string name="b_lay_clear_btn">Clear 🗑</string>
+    <string name="b_lay_share_btn">Share the app 🚀 — download videos from 10 platforms with a floating button</string>
+    <string name="b_lay_nav_files">My files</string>
+    <string name="b_lay_nav_browser">Browser</string>
+    <string name="b_lay_nav_settings">Settings</string>
+    <string name="b_lay_nav_designer">Designer</string>
+    <string name="b_lay_url_hint">Type a website address or search…</string>
+    <string name="b_lay_go_btn">Go ↵</string>
+    <string name="b_lay_open_external">Open externally 🔗</string>
+
+</resources>
