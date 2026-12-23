@@ -32,6 +32,11 @@ import java.util.List;
  */
 public class LibraryActivity extends Activity {
 
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Loc.wrap(base));
+    }
+
     /** One saved file — from MediaStore, the public folders, or the SAF tree. */
     private static class MediaItem {
         final Uri uri;
@@ -65,13 +70,13 @@ public class LibraryActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = new TextView(this);
-        back.setText("↩ رجوع");
+        back.setText(getString(R.string.b_lib_back));
         back.setTextColor(0xFF9FC2FF);
         back.setTextSize(14);
         back.setPadding(dp(4), dp(6), dp(14), dp(6));
         back.setOnClickListener(v -> finish());
         TextView title = new TextView(this);
-        title.setText("📁 ملفاتي");
+        title.setText(getString(R.string.b_lib_title));
         title.setTextColor(Color.WHITE);
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -91,7 +96,8 @@ public class LibraryActivity extends Activity {
         // filter chips — the same glass style as the history header
         LinearLayout chipsRow = new LinearLayout(this);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] labels = {"الكل", "🎬 فيديو", "🖼 صور", "🎵 صوت"};
+        String[] labels = {getString(R.string.b_main_chip_all), getString(R.string.b_lib_chip_video),
+                getString(R.string.b_lib_chip_images), getString(R.string.b_lib_chip_audio)};
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             TextView c = new TextView(this);
@@ -181,7 +187,7 @@ public class LibraryActivity extends Activity {
                         long id = c.getLong(0);
                         out.add(new MediaItem(
                                 android.content.ContentUris.withAppendedId(col, id),
-                                c.getString(1) == null ? "(بدون اسم)" : c.getString(1),
+                                c.getString(1) == null ? getString(R.string.b_lib_no_name) : c.getString(1),
                                 c.getLong(2), c.getLong(3) * 1000L, c.getString(4), false));
                     }
                 } catch (Exception ignored) {
@@ -231,7 +237,7 @@ public class LibraryActivity extends Activity {
                     if (ts > 0 && ts < 1_000_000_000_000L) ts *= 1000L;
                     Uri doc = DocumentsContract.buildDocumentUriUsingTree(treeUri, c.getString(1));
                     out.add(new MediaItem(doc,
-                            c.getString(0) == null ? "(بدون اسم)" : c.getString(0),
+                            c.getString(0) == null ? getString(R.string.b_lib_no_name) : c.getString(0),
                             c.getLong(2), ts, mime, true));
                 }
             } finally {
@@ -251,8 +257,8 @@ public class LibraryActivity extends Activity {
         }
         java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
                 "dd/MM/yyyy HH:mm", java.util.Locale.getDefault());
-        tvCount.setText(shown.size() + " ملف — الحجم الكلي "
-                + (total >= 1073741824L
+        tvCount.setText(getString(R.string.b_lib_count_summary, shown.size(),
+                total >= 1073741824L
                 ? String.format(java.util.Locale.US, "%.1f GB", total / 1073741824.0)
                 : String.format(java.util.Locale.US, "%.1f MB", total / 1048576.0)));
         if (shown.isEmpty()) {
@@ -260,8 +266,8 @@ public class LibraryActivity extends Activity {
             boolean saf = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
                     .getString("saf_tree", "").length() > 0;
             empty.setText(saf
-                    ? "لسه مفيش ملفات في الفلتر ده\nكل حاجة بتنزّلها من Boooo (ومن مجلدك المختار) هتظهر هنا تلقائيًا"
-                    : "لسه مفيش ملفات في الفلتر ده\nكل حاجة بتنزّلها من Boooo هتظهر هنا تلقائيًا");
+                    ? getString(R.string.b_lib_empty_saf)
+                    : getString(R.string.b_lib_empty));
             empty.setTextColor(0xFF5A6B85);
             empty.setTextSize(13);
             empty.setGravity(Gravity.CENTER);
@@ -308,7 +314,7 @@ public class LibraryActivity extends Activity {
 
         TextView meta = new TextView(this);
         meta.setText(fmtMB(it.size) + " • " + df.format(new java.util.Date(it.ts))
-                + (it.saf ? " • مجلدك المختار" : ""));
+                + (it.saf ? getString(R.string.b_lib_saf_note) : ""));
         meta.setTextColor(0xFF8FA3BF);
         meta.setTextSize(11);
         meta.setPadding(0, dp(2), 0, 0);
@@ -337,7 +343,7 @@ public class LibraryActivity extends Activity {
             o.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(o);
         } catch (Exception e) {
-            toast("مفيش تطبيق يشغل النوع ده");
+            toast(getString(R.string.b_lib_no_app));
         }
     }
 
@@ -347,18 +353,18 @@ public class LibraryActivity extends Activity {
             s.setType(it.mime == null ? guessMime(it.name) : it.mime);
             s.putExtra(Intent.EXTRA_STREAM, it.uri);
             s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(s, "مشاركة الملف"));
+            startActivity(Intent.createChooser(s, getString(R.string.b_main_share_file)));
         } catch (Exception e) {
-            toast("تعذر فتح المشاركة");
+            toast(getString(R.string.b_main_share_open_failed));
         }
     }
 
     private void confirmDelete(MediaItem it) {
         new AlertDialog.Builder(this)
-                .setTitle("مسح الملف؟")
-                .setMessage(it.name + "\n\nهيتمسح من الجهاز نهائيًا — مش بس من القايمة")
-                .setPositiveButton("امسح", (d, w) -> doDelete(it))
-                .setNegativeButton("إلغاء", null)
+                .setTitle(getString(R.string.b_lib_delete_title))
+                .setMessage(getString(R.string.b_lib_delete_msg, it.name))
+                .setPositiveButton(getString(R.string.b_lib_delete_ok), (d, w) -> doDelete(it))
+                .setNegativeButton(getString(R.string.b_main_cancel), null)
                 .show();
     }
 
@@ -369,10 +375,10 @@ public class LibraryActivity extends Activity {
             } else {
                 getContentResolver().delete(it.uri, null, null);
             }
-            toast("الملف اتمسح من الجهاز");
+            toast(getString(R.string.b_lib_deleted));
             refresh();
         } catch (Exception e) {
-            toast("تعذر المسح — نظامك مانع حذف الملف ده");
+            toast(getString(R.string.b_lib_delete_failed));
         }
     }
 
