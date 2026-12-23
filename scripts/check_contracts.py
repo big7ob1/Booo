@@ -11,6 +11,10 @@ DRAWABLES = {p.stem for p in (BASE / "res/drawable").glob("*.xml")}
 DRAWABLES |= {p.stem for p in (BASE / "res/drawable-nodpi").glob("*") if p.is_file()}
 STRINGS = set(re.findall(r'<string name="([^"]+)"',
                          (BASE / "res/values/strings.xml").read_text(encoding="utf-8")))
+# v5.0: per-feature string catalogs (zz_strings_*.xml in values + values-en)
+for sf in list((BASE / "res/values").glob("zz_strings_*.xml")) \
+        + list((BASE / "res/values-en").glob("zz_strings_*.xml")):
+    STRINGS |= set(re.findall(r'<string name="([^"]+)"', sf.read_text(encoding="utf-8")))
 
 ok = True
 for jf in JAVA:
