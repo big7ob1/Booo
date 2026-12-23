@@ -21,6 +21,11 @@ import android.widget.Toast;
 public class DesignerActivity extends Activity {
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Loc.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
@@ -64,12 +69,12 @@ public class DesignerActivity extends Activity {
         card.addView(photo);
 
         card.addView(spacer(14));
-        card.addView(title("محمود صوان", 24));
+        card.addView(title(getString(R.string.b_des_name), 24));
         card.addView(spacer(4));
-        card.addView(sub("المصمم والمطور — Boooo", 14, 0xFFDCE7F5));
+        card.addView(sub(getString(R.string.b_des_role), 14, 0xFFDCE7F5));
         card.addView(spacer(10));
         TextView badge = new TextView(this);
-        badge.setText("تصميم Aurora Bento — إصدار v3.0");
+        badge.setText(getString(R.string.b_des_badge));
         badge.setTextColor(0xFFE8F0FF);
         badge.setTextSize(12);
         GradientDrawable bg = new GradientDrawable();
@@ -82,28 +87,28 @@ public class DesignerActivity extends Activity {
         root.addView(spacer(24));
 
         // phone card
-        root.addView(actionCard("📞", "+201091232230", "اضغط للاتصال المباشر", () -> {
+        root.addView(actionCard("📞", "+201091232230", getString(R.string.b_des_call_hint), () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:+201091232230")));
             } catch (Exception e) {
-                Toast.makeText(this, "تعذر فتح الاتصال", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.b_des_call_failed), Toast.LENGTH_SHORT).show();
             }
         }));
         // WhatsApp card
-        root.addView(actionCard("💬", "واتساب +201091232230", "مراسلة فورية", () -> {
+        root.addView(actionCard("💬", getString(R.string.b_des_whatsapp_title), getString(R.string.b_des_whatsapp_hint), () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW,
                         Uri.parse("https://wa.me/201091232230")));
             } catch (Exception e) {
-                Toast.makeText(this, "تعذر فتح واتساب", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.b_des_whatsapp_failed), Toast.LENGTH_SHORT).show();
             }
         }));
 
         root.addView(spacer(22));
-        sub("كل تفاصيل واجهة Boooo — من الألوان إلى التأثيرات —", 12, 0xFF8FA3BF);
-        sub("مصممة وتنفيذها يدويًا بواسطة محمود صوان", 12, 0xFF8FA3BF);
+        sub(getString(R.string.b_des_footer1), 12, 0xFF8FA3BF);
+        sub(getString(R.string.b_des_footer2), 12, 0xFF8FA3BF);
         root.addView(spacer(8));
-        sub("Boooo © محمود صوان", 11, 0xFF5A6B85);
+        sub(getString(R.string.b_des_copyright), 11, 0xFF5A6B85);
     }
 
     private LinearLayout actionCard(String emoji, String title, String hint, Runnable action) {
