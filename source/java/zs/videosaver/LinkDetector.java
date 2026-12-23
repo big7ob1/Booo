@@ -108,19 +108,31 @@ public final class LinkDetector {
     }
 
     public static String platformName(Platform p) {
+        // v5.0: platform names follow the app language (Loc); the Arabic set
+        // stays the default — English mirrors it for values-en users
+        boolean en = Loc.isEnglish();
         switch (p) {
-            case TIKTOK: return "تيك توك";
-            case TWITTER: return "تويتر";
-            case INSTAGRAM: return "انستجرام";
-            case FACEBOOK: return "فيسبوك";
-            case VIMEO: return "فيميو";
-            case PINTEREST: return "بينترست";
-            case REDDIT: return "ريدت";
-            case LIKEE: return "لايك";
-            case STREAMABLE: return "ستريمابل";
-            case TUMBLR: return "تمبلر";
-            case DIRECT: return "رابط صوتي";
+            case TIKTOK: return en ? "TikTok" : "تيك توك";
+            case TWITTER: return en ? "Twitter" : "تويتر";
+            case INSTAGRAM: return en ? "Instagram" : "انستجرام";
+            case FACEBOOK: return en ? "Facebook" : "فيسبوك";
+            case VIMEO: return en ? "Vimeo" : "فيميو";
+            case PINTEREST: return en ? "Pinterest" : "بينترست";
+            case REDDIT: return en ? "Reddit" : "ريدت";
+            case LIKEE: return en ? "Likee" : "لايك";
+            case STREAMABLE: return en ? "Streamable" : "ستريمابل";
+            case TUMBLR: return en ? "Tumblr" : "تمبلر";
+            case DIRECT: return en ? "Audio link" : "رابط صوتي";
             default: return "";
+        }
+    }
+
+    /** v5.0: name lookup by the stored platform tag (watch list). */
+    public static String platformName(String plat) {
+        try {
+            return platformName(Platform.valueOf(plat));
+        } catch (Exception e) {
+            return plat;
         }
     }
 
