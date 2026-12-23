@@ -27,6 +27,11 @@ import java.util.ArrayList;
  */
 public class SettingsActivity extends Activity {
 
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Loc.wrap(base));
+    }
+
     static final int[] THEME_COLORS = {
             0xFF2563EB, // أزرق
             0xFF10B981, // أخضر
@@ -37,8 +42,21 @@ public class SettingsActivity extends Activity {
             0xFFEC4899, // وردي (v3.4)
             0xFFF59E0B  // ذهبي (v3.4)
     };
-    static final String[] THEME_NAMES = {"أزرق", "أخضر", "بنفسجي", "برتقالي", "أحمر",
-            "تركواز", "وردي", "ذهبي"};
+
+    /** Theme names resolve at call time so they follow the app locale. */
+    private String[] themeNames() {
+        return new String[]{getString(R.string.c_set_theme_blue), getString(R.string.c_set_theme_green),
+                getString(R.string.c_set_theme_purple), getString(R.string.c_set_theme_orange),
+                getString(R.string.c_set_theme_red), getString(R.string.c_set_theme_teal),
+                getString(R.string.c_set_theme_pink), getString(R.string.c_set_theme_gold)};
+    }
+
+    /** Platform display names for the watch picker (PLATS holds the ids). */
+    private String[] platNames() {
+        return new String[]{getString(R.string.c_set_plat_ig), getString(R.string.c_set_plat_tt),
+                getString(R.string.c_set_plat_rd), getString(R.string.c_set_plat_pin),
+                getString(R.string.c_set_plat_tum)};
+    }
 
     private LinearLayout root;
     private int themeIdx;
@@ -46,6 +64,9 @@ public class SettingsActivity extends Activity {
     // self-update state
     private TextView updBtn;
     private TextView updStatus;
+    // v5.0 (ج1) — account watcher UI
+    private android.widget.LinearLayout llAccts;
+    private android.widget.TextView tvWatchStatus;
     private File pendingInstall;
     private boolean checking;
 
@@ -86,17 +107,17 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.setMargins(dp(14), dp(6), dp(14), 0);
         header.setLayoutParams(hlp);
-        TextView t1 = title("ضبط", 24, true);
+        TextView t1 = title(getString(R.string.c_set_title), 24, true);
         t1.setTextColor(Color.WHITE);
         header.addView(t1);
-        TextView t2 = note("كل شيء تحت سيطرتك — كل تغيير بيتطبق فورًا على الرئيسية والزر العائم");
+        TextView t2 = note(getString(R.string.c_set_header_note));
         t2.setTextColor(0xE6EAF2FF);
         header.addView(t2);
         root.addView(header);
 
         // search pill
         android.widget.EditText search = new android.widget.EditText(this);
-        search.setHint("ابحث في الإعدادات… «بروكسيات» «جودة» «مجلد»");
+        search.setHint(getString(R.string.c_set_search_hint));
         search.setTextColor(Color.WHITE);
         search.setHintTextColor(0xFF5F6F94);
         search.setTextSize(13);
@@ -121,12 +142,12 @@ public class SettingsActivity extends Activity {
         });
 
         // ================= 01 — الهوية والمظهر =================
-        Group gLook = section("01", "الهوية والمظهر");
+        Group gLook = section("01", getString(R.string.c_set_sec1_look));
         LinearLayout cTheme = new LinearLayout(this);
         cTheme.setOrientation(LinearLayout.VERTICAL);
         cTheme.setPadding(dp(4), dp(4), dp(4), dp(10));
-        cTheme.addView(title("لون التطبيق والزر العائم", 15, true));
-        cTheme.addView(note("بيغير الزر العائم وزر التشغيل — الأزرار Aurora ثابتة"));
+        cTheme.addView(title(getString(R.string.c_set_theme_title), 15, true));
+        cTheme.addView(note(getString(R.string.c_set_theme_note)));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
@@ -146,58 +167,98 @@ public class SettingsActivity extends Activity {
             sw.setBackground(g);
             sw.setOnClickListener(v -> {
                 getSp().edit().putInt("theme", idx).apply();
-                Toast.makeText(this, "الثيم: " + THEME_NAMES[idx], Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.c_set_theme_applied, themeNames()[idx]), Toast.LENGTH_SHORT).show();
                 recreate();
             });
             row.addView(sw);
         }
         cTheme.addView(row);
         gLook.content.addView(cTheme);
-        switchRow(gLook, "الوضع الليلي", "خلفية داكنة للوحة العائمة والشاشة", "dark", v -> {
-            Toast.makeText(this, "تم التطبيق", Toast.LENGTH_SHORT).show();
+        switchRow(gLook, getString(R.string.c_set_dark_label), getString(R.string.c_set_dark_hint), "dark", v -> {
+            Toast.makeText(this, getString(R.string.c_set_applied), Toast.LENGTH_SHORT).show();
         });
+        // v5.0: in-app language — Arabic values are the default, English in values-en
+        LinearLayout cLang = card(cardColor(), 14);
+        cLang.addView(title(getString(R.string.c_set_lang_title), 14, true));
+        cLang.addView(note(getString(R.string.c_set_lang_note)));
+        LinearLayout lrow = new LinearLayout(this);
+        lrow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] langKeys = {"sys", "ar", "en"};
+        String[] langLabels = {getString(R.string.c_set_lang_sys), getString(R.string.c_set_lang_ar),
+                getString(R.string.c_set_lang_en)};
+        String curLang = getSp().getString("lang", "sys");
+        for (int i = 0; i < langKeys.length; i++) {
+            final String k = langKeys[i];
+            TextView langChip = new TextView(this);
+            langChip.setText(langLabels[i]);
+            langChip.setTextSize(12.5f);
+            langChip.setPadding(dp(12), dp(7), dp(12), dp(7));
+            GradientDrawable lg = new GradientDrawable();
+            lg.setCornerRadius(dp(999));
+            boolean sel = curLang.equals(k);
+            lg.setColor(sel ? 0x552563EB : 0x22071022);
+            lg.setStroke(dp(1), sel ? 0xFF2563EB : 0x2F96B4FF);
+            langChip.setTextColor(sel ? 0xFFBFD3FF : 0xFF8FA3BF);
+            langChip.setBackground(lg);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) llp.leftMargin = dp(8);
+            langChip.setLayoutParams(llp);
+            langChip.setOnClickListener(v -> {
+                if (getSp().getString("lang", "sys").equals(k)) return;
+                getSp().edit().putString("lang", k).apply();
+                Toast.makeText(this, getString(R.string.c_set_lang_changed), Toast.LENGTH_SHORT).show();
+                recreate();
+            });
+            lrow.addView(langChip);
+        }
+        cLang.addView(lrow);
+        gLook.content.addView(cLang);
+        gLook.hay += " لغة التطبيق عربي english language";
         root.addView(gLook.wrap);
 
         // ================= 02 — المحرك المضاد للحجب =================
-        Group gEngine = section("02", "المحرك المضاد للحجب");
-        chipsRow(gEngine, "سرعة الطلبات", "الفاصل بين كل طلب تحليل — الآمن مناسب لو بتنزل كتير متواليًا",
-                new String[]{"سريع", "متوازن", "آمن"}, "pace", new int[]{0, 1, 2}, () -> {
+        Group gEngine = section("02", getString(R.string.c_set_sec2_engine));
+        chipsRow(gEngine, getString(R.string.c_set_pace_label), getString(R.string.c_set_pace_hint),
+                new String[]{getString(R.string.c_set_pace_fast), getString(R.string.c_set_pace_balanced),
+                        getString(R.string.c_set_pace_safe)}, "pace", new int[]{0, 1, 2}, () -> {
                     applyPace();
-                    Toast.makeText(this, "اتطبقت سرعة الطلبات", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.c_set_pace_applied), Toast.LENGTH_SHORT).show();
                 });
-        switchRow(gEngine, "طبقة البروكسيات", "عند الحجب: نفس الطلب يعاد عبر بروكسيات عامة — يبدل الـIP تلقائيًا",
+        switchRow(gEngine, getString(R.string.c_set_relays_label), getString(R.string.c_set_relays_hint),
                 "use_relays", null);
-        switchRow(gEngine, "تيك توك بدون علامة مائية", "أولوية للنسخة النظيفة قبل النسخة المعلمة",
+        switchRow(gEngine, getString(R.string.c_set_nowm_label), getString(R.string.c_set_nowm_hint),
                 "tiktok_nowm", null);
-        chipsRow(gEngine, "الجودة الافتراضية", "الأعلى دايمًا = تنزيل مباشر بأفضل جودة؛ اسألني = اللوحة تعرض الجودات",
-                new String[]{"الأعلى دايمًا", "اسألني كل مرة"}, "qdef", new int[]{0, 1}, null);
-        switchRow(gEngine, "الوضع الاقتصادي", "أخف جودة افتراضيًا لتوفير الباقة", "eco", null);
+        chipsRow(gEngine, getString(R.string.c_set_qdef_label), getString(R.string.c_set_qdef_hint),
+                new String[]{getString(R.string.c_set_qdef_highest), getString(R.string.c_set_qdef_ask)},
+                "qdef", new int[]{0, 1}, null);
+        switchRow(gEngine, getString(R.string.c_set_eco_label), getString(R.string.c_set_eco_hint), "eco", null);
         // engine health line (was a standalone card)
         LinearLayout cHp = card(cardColor(), 14);
-        cHp.addView(title("🛡 حالة نظام مضاد الحجب", 14, true));
+        cHp.addView(title(getString(R.string.c_set_engine_health_title), 14, true));
         java.text.SimpleDateFormat hhmm = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
         long until = Extractors.quietUntil("instagram");
         String st = until > System.currentTimeMillis()
-                ? "وضع هادئ لـانستجرام حتى " + hhmm.format(new java.util.Date(until))
-                : "كل الأنظمة طبيعية ✓";
-        cHp.addView(note("بروكسيات في فترة تبريد: " + HttpUtil.coolingRelays() + " من 5"
-                + " • هويات متصفح متدورة: " + HttpUtil.uaPoolSize() + " — " + st));
+                ? getString(R.string.c_set_quiet_until, hhmm.format(new java.util.Date(until)))
+                : getString(R.string.c_set_all_ok);
+        cHp.addView(note(getString(R.string.c_set_cooling_line,
+                String.valueOf(HttpUtil.coolingRelays()), String.valueOf(HttpUtil.uaPoolSize()), st)));
         gEngine.content.addView(cHp);
         gEngine.hay += " حالة نظام صحة تبريد هويات";
         root.addView(gEngine.wrap);
 
         // ================= 03 — الملفات والحفظ =================
-        Group gFiles = section("03", "الملفات والحفظ");
-        switchRow(gFiles, "اسم الحساب في اسم الملف", "مثال: username_20260101_120000.mp4", "fn_user", null);
-        switchRow(gFiles, "التاريخ في اسم الملف", "يسهّل ترتيب الملفات في المعرض", "fn_date", null);
+        Group gFiles = section("03", getString(R.string.c_set_sec3_files));
+        switchRow(gFiles, getString(R.string.c_set_fn_user_label), getString(R.string.c_set_fn_user_hint), "fn_user", null);
+        switchRow(gFiles, getString(R.string.c_set_fn_date_label), getString(R.string.c_set_fn_date_hint), "fn_date", null);
         // filename prefix (input)
         LinearLayout cPfx = new LinearLayout(this);
         cPfx.setOrientation(LinearLayout.VERTICAL);
         cPfx.setPadding(dp(4), dp(8), dp(4), dp(10));
-        cPfx.addView(title("بادئة أسماء الملفات", 15, true));
-        cPfx.addView(note("مثال: boooo_ تظهر أول أسماء كل ملف محفوظ (اختياري)"));
+        cPfx.addView(title(getString(R.string.c_set_prefix_title), 15, true));
+        cPfx.addView(note(getString(R.string.c_set_prefix_note)));
         android.widget.EditText et = new android.widget.EditText(this);
-        et.setHint("اكتب البادئة…");
+        et.setHint(getString(R.string.c_set_prefix_hint));
         et.setTextColor(Color.WHITE);
         et.setHintTextColor(0xFF5A6B85);
         et.setTextSize(13);
@@ -209,25 +270,30 @@ public class SettingsActivity extends Activity {
         et.setPadding(dp(12), dp(10), dp(12), dp(10));
         cPfx.addView(et);
         TextView save = new TextView(this);
-        save.setText("حفظ البادئة ✓");
+        save.setText(getString(R.string.c_set_prefix_save));
         save.setTextColor(0xFF9FC2FF);
         save.setPadding(0, dp(8), 0, 0);
         save.setOnClickListener(v -> {
             getSp().edit().putString("fn_prefix",
                     et.getText().toString().replaceAll("[\\\\/:*?\"<>|]", "").trim()).apply();
-            Toast.makeText(this, "اتحفظت — هتظهر في أسماء الملفات الجديدة", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.c_set_prefix_saved), Toast.LENGTH_SHORT).show();
         });
         cPfx.addView(save);
         gFiles.content.addView(cPfx);
         gFiles.hay += " بادئة أسماء الملفات حفظ";
-        chipsRow(gFiles, "عدد عناصر السجل", "آخر التحميلات اللي بتظهر في الشاشة الرئيسية",
+        chipsRow(gFiles, getString(R.string.c_set_hist_label), getString(R.string.c_set_hist_hint),
                 new String[]{"10", "25", "50"}, "hist_max", new int[]{0, 1, 2}, null);
+        // v5.0 (ب4): parallel download slots
+        chipsRow(gFiles, getString(R.string.c_set_par_label), getString(R.string.c_set_par_hint),
+                new String[]{getString(R.string.c_set_par_one), getString(R.string.c_set_par_two),
+                        getString(R.string.c_set_par_three)}, "parallel_dl", new int[]{0, 1, 2}, null);
+        gFiles.hay += " تنزيلات متوازية طابور";
         // save folder card (SAF)
         LinearLayout cSaf = card(cardColor(), 14);
-        cSaf.addView(title("📂 مجلد الحفظ", 14, true));
+        cSaf.addView(title(getString(R.string.c_set_saf_title), 14, true));
         safNote = note(getSp().getString("saf_tree", "").length() == 0
-                ? "افتراضي: المعرض (Pictures/Movies/VideoSaver) — اضغط لاختيار مجلد خاص"
-                : "بيتحفظ في مجلد مختار — اضغط للتغيير أو الرجوع للمعرض");
+                ? getString(R.string.c_set_saf_default)
+                : getString(R.string.c_set_saf_custom));
         cSaf.addView(safNote);
         cSaf.setOnClickListener(v -> showSaveFolderDialog());
         gFiles.content.addView(cSaf);
@@ -235,29 +301,38 @@ public class SettingsActivity extends Activity {
         root.addView(gFiles.wrap);
 
         // ================= 04 — الزر العائم والتنبيهات =================
-        Group gBub = section("04", "الزر العائم والتنبيهات");
-        chipsRow(gBub, "حجم الزر العائم", "بيتطبق على الزر فوق الشاشة فورًا",
-                new String[]{"صغير", "متوسط", "كبير"}, "bubble_size", new int[]{0, 1, 2}, () -> {
+        Group gBub = section("04", getString(R.string.c_set_sec4_bubble));
+        chipsRow(gBub, getString(R.string.c_set_size_label), getString(R.string.c_set_size_hint),
+                new String[]{getString(R.string.c_set_size_s), getString(R.string.c_set_size_m),
+                        getString(R.string.c_set_size_l)}, "bubble_size", new int[]{0, 1, 2}, () -> {
                     sendApply();
-                    Toast.makeText(this, "تم تغيير حجم الزر", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.c_set_size_changed), Toast.LENGTH_SHORT).show();
                 });
-        switchRow(gBub, "الزر العائم بعد إقلاع الجهاز",
-                "يرجع الزر تلقائيًا بعد إعادة تشغيل الموبايل", "boot_start", null);
-        switchRow(gBub, "اهتزاز عند اكتمال التحميل", "إشعار لمسي سريع عند النجاح", "haptic", null);
-        switchRow(gBub, "صوت عند اكتمال التحميل", "نغمة نجاح قصيرة مع الإشعار", "snd_done", null);
-        switchRow(gBub, "فتح الملف تلقائيًا بعد التحميل", "بيطلع إشعار بملء الشاشة بزر فتح", "auto_open", null);
+        // v5.0: panel appearance mode (overlay glass follows theme by default)
+        chipsRow(gBub, getString(R.string.c_set_pmode_label), getString(R.string.c_set_pmode_hint),
+                new String[]{getString(R.string.c_set_pmode_theme), getString(R.string.c_set_pmode_light),
+                        getString(R.string.c_set_pmode_dark)}, "panel_mode", new int[]{0, 1, 2}, () -> {
+                    sendApply();
+                    Toast.makeText(this, getString(R.string.c_set_pmode_changed), Toast.LENGTH_SHORT).show();
+                });
+        gBub.hay += " مظهر لوحة زجاج داكن فاتح";
+        switchRow(gBub, getString(R.string.c_set_boot_label),
+                getString(R.string.c_set_boot_hint), "boot_start", null);
+        switchRow(gBub, getString(R.string.c_set_haptic_label), getString(R.string.c_set_haptic_hint), "haptic", null);
+        switchRow(gBub, getString(R.string.c_set_snd_label), getString(R.string.c_set_snd_hint), "snd_done", null);
+        switchRow(gBub, getString(R.string.c_set_autoopen_label), getString(R.string.c_set_autoopen_hint), "auto_open", null);
         root.addView(gBub.wrap);
 
         // ================= 05 — الشبكة والتشخيص =================
-        Group gNet = section("05", "الشبكة والتشخيص");
-        switchRow(gNet, "تحميل على Wi-Fi فقط",
-                "أي تحميل على بيانات الموبايل بيترفض بلطف — مفيد لالباقات الصغيرة", "wifi_only", null);
+        Group gNet = section("05", getString(R.string.c_set_sec5_net));
+        switchRow(gNet, getString(R.string.c_set_wifi_label),
+                getString(R.string.c_set_wifi_hint), "wifi_only", null);
         // network doctor card
         LinearLayout cDoc = card(cardColor(), 14);
-        cDoc.addView(title("🩺 طبيب الشبكة", 14, true));
-        cDoc.addView(note("فحص سريع لكل منصة: يعرض إيه اللي شغال وإيه اللي محجوب من شبكتك"));
+        cDoc.addView(title(getString(R.string.c_set_doc_title), 14, true));
+        cDoc.addView(note(getString(R.string.c_set_doc_note)));
         TextView docBtn = new TextView(this);
-        docBtn.setText("⚡ فحص المنصات الآن");
+        docBtn.setText(getString(R.string.c_set_doc_scan));
         docBtn.setTextColor(Color.WHITE);
         docBtn.setTextSize(14);
         docBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -279,13 +354,14 @@ public class SettingsActivity extends Activity {
         docBtn.setOnClickListener(v -> {
             if (probing[0]) return;
             probing[0] = true;
-            docStatus.setText("جاري الفحص… (لحظات)");
+            docStatus.setText(getString(R.string.c_set_doc_probing));
             new Thread(() -> {
                 String[] lines;
                 try {
                     lines = Extractors.networkProbe();
                 } catch (Exception e) {
-                    lines = new String[]{"فشل الفحص: " + (e.getMessage() == null ? "?" : e.getMessage())};
+                    lines = new String[]{getString(R.string.c_set_doc_fail,
+                            e.getMessage() == null ? "?" : e.getMessage())};
                 }
                 StringBuilder sb = new StringBuilder();
                 for (String l : lines) sb.append(l).append('\n');
@@ -297,7 +373,7 @@ public class SettingsActivity extends Activity {
             }, "net-doctor").start();
         });
         TextView docCopy = new TextView(this);
-        docCopy.setText("📋 نسخ تقرير الفحص");
+        docCopy.setText(getString(R.string.c_set_doc_copy));
         docCopy.setTextColor(Color.WHITE);
         docCopy.setTextSize(13);
         docCopy.setTypeface(Typeface.DEFAULT_BOLD);
@@ -311,21 +387,20 @@ public class SettingsActivity extends Activity {
         docCopy.setOnClickListener(v -> {
             new Thread(() -> {
                 StringBuilder sb = new StringBuilder();
-                sb.append("Boooo v").append(UpdateChecker.installedVersionName(this))
-                        .append(" — تقرير التشخيص\n");
-                sb.append("أندرويد: ").append(android.os.Build.VERSION.RELEASE)
-                        .append(" • الجهاز: ").append(android.os.Build.MODEL).append('\n');
-                sb.append("الهويات المتدورة: ").append(HttpUtil.uaPoolSize()).append('\n');
+                sb.append(getString(R.string.c_set_diag_title, UpdateChecker.installedVersionName(this)));
+                sb.append(getString(R.string.c_set_diag_device, android.os.Build.VERSION.RELEASE,
+                        android.os.Build.MODEL));
+                sb.append(getString(R.string.c_set_diag_ua, String.valueOf(HttpUtil.uaPoolSize())));
                 try {
                     for (String l : Extractors.networkProbe()) sb.append(l).append('\n');
                 } catch (Exception e) {
-                    sb.append("فشل الفحص: ").append(e.getMessage()).append('\n');
+                    sb.append(getString(R.string.c_set_doc_fail, e.getMessage())).append('\n');
                 }
                 // v3.8: the locally stored crash (if any) rides along — the
                 // support chat then shows exactly what broke on this device
                 String crash = App.lastCrash(this);
                 if (crash != null) {
-                    sb.append("\n---- آخر عطل مسجل (بيتمسح لما يتنسخ تقرير جديد) ----\n")
+                    sb.append(getString(R.string.c_set_diag_crash))
                             .append(crash).append('\n');
                     App.clearCrash(this);
                 }
@@ -336,29 +411,153 @@ public class SettingsActivity extends Activity {
                     clm.setPrimaryClip(android.content.ClipData.newPlainText("Boooo", report));
                 }
                 runOnUiThread(() -> Toast.makeText(this,
-                        "التقرير اتنسخ — ابعتّه لو حصل مشكلة", Toast.LENGTH_SHORT).show());
+                        getString(R.string.c_set_diag_copied), Toast.LENGTH_SHORT).show());
             }, "diag-copy").start();
         });
         gNet.content.addView(cDoc);
         gNet.hay += " طبيب شبكة فحص تقرير تشخيص عطل wifi";
         root.addView(gNet.wrap);
 
-        // ================= 06 — حول Boooo =================
-        Group gAbout = section("06", "حول Boooo");
+        // ================= 06 — مراقبة الحسابات (v5.0 ج1) =================
+        Group gWatch = section("06", getString(R.string.c_set_sec6_watch));
+        LinearLayout cWatch = card(cardColor(), 14);
+        cWatch.addView(title(getString(R.string.c_set_watch_title), 14, true));
+        cWatch.addView(note(getString(R.string.c_set_watch_note)));
+        chipsRow(gWatch, getString(R.string.c_set_wint_label), getString(R.string.c_set_wint_hint),
+                new String[]{getString(R.string.c_set_wint_15), getString(R.string.c_set_wint_30),
+                        getString(R.string.c_set_wint_60)}, "watch_interval", new int[]{0, 1, 2},
+                () -> WatchService.scheduleNext(this));
+        switchRow(gWatch, getString(R.string.c_set_watchon_label), getString(R.string.c_set_watchon_hint), "watch_on", v -> {
+            WatchService.scheduleNext(this);
+            Toast.makeText(this, getSp().getInt("watch_on", 0) == 1
+                    ? getString(R.string.c_set_watch_on_toast) : getString(R.string.c_set_watch_off_toast), Toast.LENGTH_SHORT).show();
+        });
+        gWatch.hay += " مراقبة حسابات تنزيل تلقائي متابعة";
+        // add-account card
+        LinearLayout cAdd = card(cardColor(), 14);
+        cAdd.addView(title(getString(R.string.c_set_add_title), 14, true));
+        final String[] PLATS = {"INSTAGRAM", "TIKTOK", "REDDIT", "PINTEREST", "TUMBLR"};
+        final int[] platIdx = {0};
+        TextView bPlat = new TextView(this);
+        GradientDrawable pg = new GradientDrawable();
+        pg.setCornerRadius(dp(14));
+        pg.setColor(0xB9070E1C);
+        pg.setStroke(dp(1), 0x3F96B4FF);
+        bPlat.setBackground(pg);
+        bPlat.setText(getString(R.string.c_set_plat_pick, platNames()[0]));
+        bPlat.setTextColor(Color.WHITE);
+        bPlat.setTextSize(14);
+        bPlat.setPadding(dp(14), dp(10), dp(14), dp(10));
+        bPlat.setOnClickListener(v -> {
+            platIdx[0] = (platIdx[0] + 1) % PLATS.length;
+            bPlat.setText(getString(R.string.c_set_plat_pick, platNames()[platIdx[0]]));
+        });
+        cAdd.addView(bPlat);
+        TextView hintP = note(getString(R.string.c_set_add_hint));
+        cAdd.addView(hintP);
+        android.widget.EditText etAcct = new android.widget.EditText(this);
+        etAcct.setHint(getString(R.string.c_set_acct_hint));
+        etAcct.setTextColor(Color.WHITE);
+        etAcct.setHintTextColor(0xFF5A6B85);
+        etAcct.setTextSize(13);
+        etAcct.setSingleLine(true);
+        GradientDrawable ag = new GradientDrawable();
+        ag.setColor(0xB9070E1C);
+        ag.setCornerRadius(dp(14));
+        ag.setStroke(dp(1), 0x3F96B4FF);
+        etAcct.setBackground(ag);
+        etAcct.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.topMargin = dp(8);
+        etAcct.setLayoutParams(alp);
+        cAdd.addView(etAcct);
+        TextView bAdd = new TextView(this);
+        bAdd.setText(getString(R.string.c_set_add_btn));
+        bAdd.setTextColor(Color.WHITE);
+        bAdd.setTextSize(14);
+        bAdd.setTypeface(Typeface.DEFAULT_BOLD);
+        bAdd.setGravity(Gravity.CENTER);
+        bAdd.setPadding(dp(14), dp(11), dp(14), dp(11));
+        GradientDrawable addg = new GradientDrawable();
+        addg.setCornerRadius(dp(14));
+        addg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
+        bAdd.setBackground(addg);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(10);
+        bAdd.setLayoutParams(blp);
+        bAdd.setOnClickListener(v -> {
+            String h = etAcct.getText().toString().trim();
+            if (h.length() == 0) {
+                Toast.makeText(this, getString(R.string.c_set_add_empty), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (WatchStore.add(this, PLATS[platIdx[0]], h)) {
+                etAcct.setText("");
+                Toast.makeText(this, getString(R.string.c_set_add_ok,
+                        WatchStore.normalize(PLATS[platIdx[0]], h)), Toast.LENGTH_LONG).show();
+                renderWatchList();
+            } else {
+                Toast.makeText(this, getString(R.string.c_set_add_dup), Toast.LENGTH_SHORT).show();
+            }
+        });
+        cAdd.addView(bAdd);
+        gWatch.content.addView(cWatch);
+        gWatch.hay += " ضيف حساب معرف username منصة";
+        // accounts list + manual check card
+        LinearLayout cList = card(cardColor(), 14);
+        cList.addView(title(getString(R.string.c_set_list_title), 14, true));
+        llAccts = new LinearLayout(this);
+        llAccts.setOrientation(LinearLayout.VERTICAL);
+        cList.addView(llAccts);
+        renderWatchList();
+        TextView checkBtn = new TextView(this);
+        checkBtn.setText(getString(R.string.c_set_check_now));
+        checkBtn.setTextColor(Color.WHITE);
+        checkBtn.setTextSize(14);
+        checkBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        checkBtn.setGravity(Gravity.CENTER);
+        checkBtn.setPadding(dp(14), dp(11), dp(14), dp(11));
+        GradientDrawable cg = new GradientDrawable();
+        cg.setCornerRadius(dp(14));
+        cg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
+        checkBtn.setBackground(cg);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = dp(12);
+        checkBtn.setLayoutParams(clp);
+        checkBtn.setOnClickListener(v -> {
+            WatchService.checkNow(this);
+            Toast.makeText(this, getString(R.string.c_set_check_started), Toast.LENGTH_SHORT).show();
+        });
+        cList.addView(checkBtn);
+        tvWatchStatus = new TextView(this);
+        tvWatchStatus.setTextSize(12.5f);
+        tvWatchStatus.setTextColor(0xFF9FC2FF);
+        tvWatchStatus.setPadding(0, dp(8), 0, 0);
+        updateWatchStatus();
+        cList.addView(tvWatchStatus);
+        gWatch.content.addView(cList);
+        gWatch.hay += " افحص الآن حسابات متابعة قائمة";
+        root.addView(gWatch.wrap);
+
+        // ================= 07 — حول Boooo =================
+        Group gAbout = section("07", getString(R.string.c_set_sec7_about));
         // self-update card
         LinearLayout cUpd = card(cardColor(), 14);
-        cUpd.addView(title("البحث عن تحديثات", 14, true));
-        cUpd.addView(note("زر واحد يشيك على أحدث نسخة من سيرفر التحديث، ينزلها ويثبتها من جوه التطبيق — من غير أي ملف خارجي"));
-        String verLine = "النسخة الحالية: v" + UpdateChecker.installedVersionName(this);
+        cUpd.addView(title(getString(R.string.c_set_upd_title), 14, true));
+        cUpd.addView(note(getString(R.string.c_set_upd_note)));
         int verCode = 0;
         try {
             verCode = UpdateChecker.installedVersionCode(this);
         } catch (Exception ignored) {}
-        verLine += " (" + verCode + ")";
+        String verLine = getString(R.string.c_set_ver_line,
+                UpdateChecker.installedVersionName(this), String.valueOf(verCode));
         long lastCheck = getSp().getLong("upd_last_check", 0);
         if (lastCheck > 0) {
             java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault());
-            verLine += " • آخر فحص: " + f.format(new java.util.Date(lastCheck));
+            verLine += getString(R.string.c_set_last_check, f.format(new java.util.Date(lastCheck)));
         }
         TextView vl = note(verLine);
         vl.setTextColor(0xFF9FC2FF);
@@ -370,7 +569,7 @@ public class SettingsActivity extends Activity {
         updStatus.setPadding(0, dp(6), 0, 0);
         cUpd.addView(updStatus);
         updBtn = new TextView(this);
-        updBtn.setText("🔍 فحص وتحديث الآن");
+        updBtn.setText(getString(R.string.c_set_upd_btn));
         updBtn.setTextColor(Color.WHITE);
         updBtn.setTextSize(15);
         updBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -392,14 +591,14 @@ public class SettingsActivity extends Activity {
         cMisc.setOrientation(LinearLayout.VERTICAL);
         cMisc.setPadding(dp(4), dp(8), dp(4), dp(4));
         TextView cl = new TextView(this);
-        cl.setText("📜 سجل التغييرات");
+        cl.setText(getString(R.string.c_set_changelog_btn));
         cl.setTextColor(0xFF9FC2FF);
         cl.setTextSize(14);
         cl.setPadding(0, dp(4), 0, 0);
         cl.setOnClickListener(v -> showChangelog());
         cMisc.addView(cl);
         TextView rs = new TextView(this);
-        rs.setText("♻ إعادة ضبط كل الإعدادات");
+        rs.setText(getString(R.string.c_set_reset_btn));
         rs.setTextColor(0xFFF87171);
         rs.setTextSize(14);
         rs.setPadding(0, dp(12), 0, 0);
@@ -419,7 +618,7 @@ public class SettingsActivity extends Activity {
                 else ed.putString(e.getKey(), String.valueOf(val));
             }
             ed.apply();
-            Toast.makeText(this, "الإعدادات اترجعت للوضع الافتراضي — سجلك وإحصائياتك وملفاتك زي ما هي", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.c_set_reset_done), Toast.LENGTH_SHORT).show();
             Extractors.applyPrefs(this);
             sendApply();
             recreate();
@@ -435,6 +634,82 @@ public class SettingsActivity extends Activity {
     }
 
     // ================= accordion helpers =================
+
+    /** v5.0: rebuilds the watched-accounts rows (toggle + remove per row). */
+    private void renderWatchList() {
+        if (llAccts == null) return;
+        llAccts.removeAllViews();
+        java.util.List<org.json.JSONObject> accts = WatchStore.list(this);
+        if (accts.isEmpty()) {
+            TextView empty = note(getString(R.string.c_set_list_empty));
+            llAccts.addView(empty);
+            return;
+        }
+        for (int i = 0; i < accts.size(); i++) {
+            final org.json.JSONObject a = accts.get(i);
+            final String plat = a.optString("plat", "");
+            final String handle = a.optString("handle", "");
+            boolean on = a.optInt("on", 1) == 1;
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable rg = new GradientDrawable();
+            rg.setCornerRadius(dp(12));
+            rg.setColor(0xB9070E1C);
+            rg.setStroke(dp(1), 0x3396B4FF);
+            row.setBackground(rg);
+            row.setPadding(dp(12), dp(9), dp(8), dp(9));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rlp.topMargin = dp(8);
+            row.setLayoutParams(rlp);
+            TextView main = new TextView(this);
+            main.setText((on ? "● " : "○ ")
+                    + getString(R.string.c_set_watch_row, handle, LinkDetector.platformName(plat)));
+            main.setTextColor(on ? 0xFFDCE7F5 : 0xFF6B7C99);
+            main.setTextSize(13);
+            main.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(main);
+            TextView tog = new TextView(this);
+            tog.setText(on ? "⏸" : "▶");
+            tog.setTextSize(15);
+            tog.setTextColor(0xFF9FC2FF);
+            tog.setPadding(dp(8), dp(4), dp(8), dp(4));
+            tog.setOnClickListener(v -> {
+                boolean now = !on;
+                WatchStore.setOn(this, plat, handle, now);
+                renderWatchList();
+            });
+            row.addView(tog);
+            TextView del = new TextView(this);
+            del.setText("✕");
+            del.setTextSize(13);
+            del.setTextColor(0xFFF87171);
+            del.setPadding(dp(8), dp(4), dp(4), dp(4));
+            del.setOnClickListener(v -> {
+                WatchStore.remove(this, plat, handle);
+                renderWatchList();
+                Toast.makeText(this, getString(R.string.c_set_removed), Toast.LENGTH_SHORT).show();
+            });
+            row.addView(del);
+            llAccts.addView(row);
+        }
+    }
+
+    /** Last watcher run line — refreshed on section build only. */
+    private void updateWatchStatus() {
+        if (tvWatchStatus == null) return;
+        long ts = getSp().getLong("watch_last_ts", 0);
+        String msg = getSp().getString("watch_last_msg", "");
+        if (ts == 0 || msg.length() == 0) {
+            tvWatchStatus.setText(getString(R.string.c_set_no_check_yet));
+            return;
+        }
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(
+                "dd/MM HH:mm", java.util.Locale.getDefault());
+        tvWatchStatus.setText(getString(R.string.c_set_last_run, f.format(new java.util.Date(ts)), msg));
+    }
 
     /** Creates a numbered accordion section (header + collapsible content). */
     private Group section(String num, String name) {
@@ -539,11 +814,11 @@ public class SettingsActivity extends Activity {
         // keys that start OFF (everything else ships enabled)
         boolean off = prefKey.equals("auto_open") || prefKey.equals("snd_done") || prefKey.equals("eco");
         sw.setChecked(getSp().getInt(prefKey, off ? 0 : 1) == 1);
-        sw.setText(sw.isChecked() ? "مفعل" : "متوقف");
+        sw.setText(sw.isChecked() ? getString(R.string.c_set_on) : getString(R.string.c_set_off));
         sw.setTextColor(0xFF9FC2FF);
         sw.setOnCheckedChangeListener((b, checked) -> {
             getSp().edit().putInt(prefKey, checked ? 1 : 0).apply();
-            sw.setText(checked ? "مفعل" : "متوقف");
+            sw.setText(checked ? getString(R.string.c_set_on) : getString(R.string.c_set_off));
             if (extra != null) extra.onClick(sw);
             sendApply();
         });
@@ -580,6 +855,16 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v5.0 — التحديث الشامل: اكملنا كل الخريطة في إصدار واحد. التنزيلات المتوازية: ")
+                .append("2-3 ملفات بينزلوا في نفس الوقت فعلًا، إشعار مستقل لكل ملف وزر إلغاء فردي ")
+                .append("(الإعداد في قسم «الملفات والحفظ»). مراقبة الحسابات — قسم 06 الجديد: ضيف ")
+                .append("حساب انستجرام أو تيك توك أو ريدت أو بينترست أو تمبلر وBoooo يفحصه كل 15/30/60 ")
+                .append("دقيقة وينزل أي منشور جديد لوحده في الطابور — الحساب الخاص يحتاج تسجيل دخول ")
+                .append("من متصفح Boooo الأول. التطبيق بقى ثنائي اللغة كامل: عربي وEnglish من قسم ")
+                .append("«الهوية والمظهر» أو تلقائيًا مع لغة الجهاز. لوحة الزر العائم ليها مظهر مختار: ")
+                .append("متابعة الثيم أو زجاج فاتح أو زجاج داكن. السجل بقى فيه فلتر تاريخ (الكل/اليوم/ ")
+                .append("أسبوع/شهر) وزر تصدير يطلع ملف نصي بكل الروابط في Download/VideoSaver. كل ")
+                .append("الوظائف القديمة زي ما هي\n\n");
         sb.append("v4.0 — Aurora Orbit: إعادة تصميم كاملة للواجهة من الصفر. الرئيسية بقت ")
                 .append("«حلقة أوامر»: زر لصق مركزي كبير محاط بحلقتين وشارات المنصات، وتحته ")
                 .append("pill لصق ذكي وزر Aurora كبير، وشريط Dock عائم سفلي فيه ملفاتي ومتصفح ")
@@ -622,9 +907,9 @@ public class SettingsActivity extends Activity {
         sb.append("v1.9 — إصلاح تحقق MP4، سجل تفاعلي، مشاركة مباشرة، سرعة MB/s\n\n");
         sb.append("v1.5 — زر عائم + لوحة معاينة + جودات متعددة");
         new android.app.AlertDialog.Builder(this)
-                .setTitle("سجل تغييرات Boooo")
+                .setTitle(getString(R.string.c_set_cl_title))
                 .setMessage(sb.toString())
-                .setPositiveButton("تمام", null)
+                .setPositiveButton(getString(R.string.c_set_ok), null)
                 .show();
     }
 
@@ -635,14 +920,14 @@ public class SettingsActivity extends Activity {
         checking = true;
         updBtn.setEnabled(false);
         updBtn.setAlpha(0.6f);
-        updStatus.setText("جاري الفحص…");
+        updStatus.setText(getString(R.string.c_set_checking));
         new Thread(() -> {
             UpdateChecker.ManifestInfo m = null;
             String err = null;
             try {
-                m = UpdateChecker.check();
+                m = UpdateChecker.check(this);
             } catch (Exception e) {
-                err = e.getMessage() == null ? "خطأ غير معروف" : e.getMessage();
+                err = e.getMessage() == null ? getString(R.string.c_set_unknown_err) : e.getMessage();
             }
             final UpdateChecker.ManifestInfo fm = m;
             final String ferr = err;
@@ -652,7 +937,7 @@ public class SettingsActivity extends Activity {
                 updBtn.setAlpha(1f);
                 getSp().edit().putLong("upd_last_check", System.currentTimeMillis()).apply();
                 if (ferr != null) {
-                    updStatus.setText("تعذر الفحص: " + ferr);
+                    updStatus.setText(getString(R.string.c_set_check_fail, ferr));
                     Toast.makeText(this, ferr, Toast.LENGTH_LONG).show();
                     return;
                 }
@@ -661,27 +946,26 @@ public class SettingsActivity extends Activity {
                     installed = UpdateChecker.installedVersionCode(this);
                 } catch (Exception ignored) {}
                 if (fm.versionCode <= installed) {
-                    updStatus.setText("أنت على أحدث نسخة ✓ v" + (fm.versionName.isEmpty()
+                    updStatus.setText(getString(R.string.c_set_up_to_date_line, fm.versionName.isEmpty()
                             ? String.valueOf(installed) : fm.versionName));
                     new android.app.AlertDialog.Builder(this)
-                            .setTitle("التحديثات")
-                            .setMessage("أنت على أحدث نسخة بالفعل (v" + (fm.versionName.isEmpty()
-                                    ? String.valueOf(installed) : fm.versionName) + ")")
-                            .setPositiveButton("تمام", null)
+                            .setTitle(getString(R.string.c_set_upd_dlg_title))
+                            .setMessage(getString(R.string.c_set_up_to_date_msg, fm.versionName.isEmpty()
+                                    ? String.valueOf(installed) : fm.versionName))
+                            .setPositiveButton(getString(R.string.c_set_ok), null)
                             .show();
                     return;
                 }
                 StringBuilder msg = new StringBuilder();
-                msg.append("نسخة جديدة متاحة: v").append(fm.versionName)
-                        .append(" (").append(fm.versionCode).append(")\n\n");
-                if (!fm.changelog.isEmpty()) msg.append("الجديد في النسخة:\n").append(fm.changelog).append("\n\n");
-                if (fm.size > 0) msg.append("الحجم: ").append(fmtMb(fm.size)).append("\n\n");
-                msg.append("هتنزل من سيرفر التحديث وتتأكد سلامتها (SHA-256) وبعدين يتفتح مثبت الحزم.");
+                msg.append(getString(R.string.c_set_new_ver, fm.versionName, String.valueOf(fm.versionCode)));
+                if (!fm.changelog.isEmpty()) msg.append(getString(R.string.c_set_whats_new)).append(fm.changelog).append("\n\n");
+                if (fm.size > 0) msg.append(getString(R.string.c_set_size_line, fmtMb(fm.size)));
+                msg.append(getString(R.string.c_set_upd_body));
                 new android.app.AlertDialog.Builder(this)
-                        .setTitle("تحديث جديد متاح")
+                        .setTitle(getString(R.string.c_set_new_upd_title))
                         .setMessage(msg.toString())
-                        .setNegativeButton("لاحقًا", null)
-                        .setPositiveButton("تحميل وتثبيت", (d, w) -> startDownload(fm))
+                        .setNegativeButton(getString(R.string.c_set_later), null)
+                        .setPositiveButton(getString(R.string.c_set_dl_install), (d, w) -> startDownload(fm))
                         .show();
             });
         }, "upd-check").start();
@@ -696,15 +980,15 @@ public class SettingsActivity extends Activity {
             return;
         }
         new android.app.AlertDialog.Builder(this)
-                .setTitle("مجلد الحفظ")
-                .setMessage("بيتحفظ حاليًا في مجلد مختار. تحب تغيّره ولا ترجع للمعرض؟")
-                .setPositiveButton("تغيير المجلد", (d, w) -> pickSaveFolder())
-                .setNegativeButton("رجوع للمعرض", (d, w) -> {
+                .setTitle(getString(R.string.c_set_saf_dlg_title))
+                .setMessage(getString(R.string.c_set_saf_dlg_msg))
+                .setPositiveButton(getString(R.string.c_set_saf_change), (d, w) -> pickSaveFolder())
+                .setNegativeButton(getString(R.string.c_set_saf_back), (d, w) -> {
                     getSp().edit().remove("saf_tree").apply();
                     if (safNote != null) {
-                        safNote.setText("افتراضي: المعرض (Pictures/Movies/VideoSaver) — اضغط لاختيار مجلد خاص");
+                        safNote.setText(getString(R.string.c_set_saf_default));
                     }
-                    android.widget.Toast.makeText(this, "رجعنا للحفظ في المعرض ✓",
+                    android.widget.Toast.makeText(this, getString(R.string.c_set_saf_restored),
                             android.widget.Toast.LENGTH_SHORT).show();
                 })
                 .show();
@@ -718,7 +1002,7 @@ public class SettingsActivity extends Activity {
                     | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             startActivityForResult(i, 9100);
         } catch (Exception e) {
-            android.widget.Toast.makeText(this, "الجهاز مش داعم اختيار مجلدات",
+            android.widget.Toast.makeText(this, getString(R.string.c_set_saf_unsupported),
                     android.widget.Toast.LENGTH_SHORT).show();
         }
     }
@@ -735,32 +1019,32 @@ public class SettingsActivity extends Activity {
                 getSp().edit().putString("saf_tree", u.toString()).apply();
                 String nm = android.provider.DocumentsContract.getTreeDocumentId(u);
                 if (safNote != null) {
-                    safNote.setText("بيتحفظ في: " + nm + " — اضغط للتغيير أو الرجوع للمعرض");
+                    safNote.setText(getString(R.string.c_set_saf_in, nm));
                 }
                 android.widget.Toast.makeText(this,
-                        "هيتحفظ في المجلد المختار من دلوقتي ✓",
+                        getString(R.string.c_set_saf_saved),
                         android.widget.Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
-                android.widget.Toast.makeText(this, "تعذر تثبيت صلاحية المجلد",
+                android.widget.Toast.makeText(this, getString(R.string.c_set_saf_perm_fail),
                         android.widget.Toast.LENGTH_SHORT).show();
             }
         }
     }
 
     private void startDownload(UpdateChecker.ManifestInfo m) {
-        updStatus.setText("جاري التنزيل…");
+        updStatus.setText(getString(R.string.c_set_dl_status));
         updBtn.setEnabled(false);
         updBtn.setAlpha(0.6f);
         final File dst = new File(UpdateChecker.updateDir(this), "boooo-update-" + m.versionCode + ".apk");
         new Thread(() -> {
             try {
-                UpdateChecker.download(dst, m.apkUrl, (done, total) -> {
+                UpdateChecker.download(this, dst, m.apkUrl, (done, total) -> {
                     final String s;
                     if (total > 0) {
-                        s = "جاري التنزيل: " + (int) (done * 100 / total) + "% ("
-                                + fmtMb(done) + " / " + fmtMb(total) + ")";
+                        s = getString(R.string.c_set_dl_prog_pct, String.valueOf((int) (done * 100 / total)),
+                                fmtMb(done), fmtMb(total));
                     } else {
-                        s = "جاري التنزيل: " + fmtMb(done);
+                        s = getString(R.string.c_set_dl_prog, fmtMb(done));
                     }
                     runOnUiThread(() -> updStatus.setText(s));
                 });
@@ -777,24 +1061,24 @@ public class SettingsActivity extends Activity {
                     updBtn.setAlpha(1f);
                     if (!ok) {
                         dst.delete();
-                        updStatus.setText("فشل التحقق من سلامة الملف");
+                        updStatus.setText(getString(R.string.c_set_sha_fail));
                         new android.app.AlertDialog.Builder(this)
-                                .setTitle("ملف تالف")
-                                .setMessage("بصمة الملف مش مطابقة للي على السيرفر — اتأكد من النت وجرب الفحص تاني.")
-                                .setPositiveButton("تمام", null)
+                                .setTitle(getString(R.string.c_set_corrupt_title))
+                                .setMessage(getString(R.string.c_set_corrupt_msg))
+                                .setPositiveButton(getString(R.string.c_set_ok), null)
                                 .show();
                         return;
                     }
-                    updStatus.setText("تم التحقق من السلامة ✓ — جاري فتح المثبت");
+                    updStatus.setText(getString(R.string.c_set_sha_ok));
                     installFile(dst);
                 });
             } catch (Exception e) {
-                String msg = e.getMessage() == null ? "خطأ غير معروف" : e.getMessage();
+                String msg = e.getMessage() == null ? getString(R.string.c_set_unknown_err) : e.getMessage();
                 final String fmsg = msg;
                 runOnUiThread(() -> {
                     updBtn.setEnabled(true);
                     updBtn.setAlpha(1f);
-                    updStatus.setText("فشل التنزيل: " + fmsg);
+                    updStatus.setText(getString(R.string.c_set_dl_fail, fmsg));
                     Toast.makeText(this, fmsg, Toast.LENGTH_LONG).show();
                 });
             }
@@ -806,7 +1090,7 @@ public class SettingsActivity extends Activity {
             UpdateChecker.install(this, apk);
         } else {
             pendingInstall = apk;
-            Toast.makeText(this, "اسمح بالتثبيت من المصدر ده، والتحديث هيكمل لوحده أول ما ترجع", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.c_set_allow_install), Toast.LENGTH_LONG).show();
             UpdateChecker.openInstallPermissionSettings(this);
         }
     }
