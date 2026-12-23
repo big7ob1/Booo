@@ -60,13 +60,13 @@
                 android:layout_marginTop="18dp"
                 android:gravity="center"
                 android:lineSpacingExtra="2dp"
-                android:text="وين ننزل\nالنهاردة؟"
+                android:text="@string/b_lay_headline"
                 android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold"/>
 
             <TextView
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="الصق أي رابط — المحرك يتولى الباقي"
+                android:text="@string/b_lay_tagline"
                 android:textColor="#5F6F94" android:textSize="11sp"/>
 
             <!-- ===== command orbit ===== -->
@@ -155,7 +155,7 @@
 
                         <TextView
                             android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:text="جاهز للصق"
+                            android:text="@string/b_lay_ready_paste"
                             android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold"/>
                     </LinearLayout>
                 </FrameLayout>
@@ -194,7 +194,7 @@
                     android:background="@drawable/bg_chip_aurora_v4"
                     android:minWidth="0dp"
                     android:paddingStart="14dp" android:paddingEnd="14dp"
-                    android:text="لصق ذكي"
+                    android:text="@string/b_lay_smart_paste"
                     android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold"/>
             </LinearLayout>
 
@@ -225,7 +225,7 @@
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_chip_v4"
-                    android:text="الصوت 🎧"
+                    android:text="@string/b_lay_audio_btn"
                     android:textColor="#9FC2FF"/>
             </LinearLayout>
 
@@ -240,7 +240,7 @@
             <TextView
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="النشاط الحي"
+                android:text="@string/b_lay_activity_title"
                 android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold"/>
 
             <LinearLayout
@@ -263,7 +263,7 @@
 
                     <TextView
                         android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="تحميل 📥"
+                        android:text="@string/b_lay_stat_dl"
                         android:textColor="#9FC2FF" android:textSize="10sp"/>
                 </LinearLayout>
 
@@ -283,7 +283,7 @@
 
                     <TextView
                         android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="بيانات محفوظة 💾"
+                        android:text="@string/b_lay_stat_mb"
                         android:textColor="#9FC2FF" android:textSize="10sp"/>
                 </LinearLayout>
 
@@ -297,7 +297,7 @@
                         android:id="@+id/btnOpenLast"
                         android:layout_width="match_parent" android:layout_height="36dp"
                         android:background="@drawable/bg_glass_v4"
-                        android:text="آخر ملف 📂"
+                        android:text="@string/b_lay_open_last"
                         android:textColor="#DCE7F5" android:textSize="11sp"/>
 
                     <Button
@@ -305,7 +305,7 @@
                         android:layout_width="match_parent" android:layout_height="36dp"
                         android:layout_marginTop="6dp"
                         android:background="@drawable/bg_glass_v4"
-                        android:text="نسخ 🧷"
+                        android:text="@string/b_lay_copy"
                         android:textColor="#DCE7F5" android:textSize="11sp"/>
                 </LinearLayout>
             </LinearLayout>
@@ -320,7 +320,7 @@
                 <TextView
                     android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="آخر الرحلات"
+                    android:text="@string/b_lay_trips_title"
                     android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"/>
 
                 <Button
@@ -329,7 +329,7 @@
                     android:background="@drawable/bg_chip_v4"
                     android:minWidth="0dp"
                     android:paddingStart="12dp" android:paddingEnd="12dp"
-                    android:text="السجل 👁"
+                    android:text="@string/b_lay_hist_btn"
                     android:textColor="#DCE7F5" android:textSize="10sp"/>
             </LinearLayout>
 
@@ -344,7 +344,7 @@
                     android:id="@+id/tvHistoryTitle"
                     android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="آخر التحميلات"
+                    android:text="@string/b_lay_hist_title"
                     android:textColor="#7E93C4" android:textSize="11sp"
                     android:visibility="gone"/>
 
@@ -365,7 +365,7 @@
                     android:background="@drawable/bg_chip_v4"
                     android:paddingStart="12dp" android:paddingEnd="12dp"
                     android:paddingTop="5dp" android:paddingBottom="5dp"
-                    android:text="مسح 🗑"
+                    android:text="@string/b_lay_clear_btn"
                     android:textColor="#F87171" android:textSize="12sp"
                     android:visibility="gone"/>
             </LinearLayout>
@@ -509,7 +509,7 @@
                 android:layout_width="match_parent" android:layout_height="42dp"
                 android:layout_marginTop="14dp"
                 android:background="@drawable/bg_glass_soft_v4"
-                android:text="شارك التطبيق 🚀 — نزّل فيديوهات 10 منصات بزر عائم"
+                android:text="@string/b_lay_share_btn"
                 android:textColor="#DCE7F5" android:textSize="12sp"/>
 
             <!-- ===== footer ===== -->
@@ -559,7 +559,7 @@
             <TextView
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="ملفاتي"
+                android:text="@string/b_lay_nav_files"
                 android:textColor="#8FE8C2" android:textSize="8.5sp" android:textStyle="bold"/>
         </LinearLayout>
 
@@ -580,7 +580,7 @@
             <TextView
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="متصفح"
+                android:text="@string/b_lay_nav_browser"
                 android:textColor="#9FC2FF" android:textSize="8.5sp" android:textStyle="bold"/>
         </LinearLayout>
 
@@ -619,7 +619,7 @@
             <TextView
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="الإعدادات"
+                android:text="@string/b_lay_nav_settings"
                 android:textColor="#A6B8FF" android:textSize="8.5sp" android:textStyle="bold"/>
         </LinearLayout>
 
@@ -640,7 +640,7 @@
             <TextView
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="المصمم"
+                android:text="@string/b_lay_nav_designer"
                 android:textColor="#DCE7F5" android:textSize="8.5sp" android:textStyle="bold"/>
         </LinearLayout>
     </LinearLayout>
