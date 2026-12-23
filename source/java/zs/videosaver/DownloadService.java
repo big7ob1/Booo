@@ -39,14 +39,31 @@ import java.util.regex.Pattern;
  * pages, truncated, H.265) are deleted and the resolution retries on a
  * different backend automatically; expired signed URLs (403/410) trigger a
  * fresh resolve instead of retrying the dead link.
+ *
+ * v5.0 (ب4 — parallel): up to 2-3 jobs run at the same time (setting
+ * «parallel_dl», default 2). A single dispatcher thread owns all queue state
+ * transitions and submits jobs to a small fixed pool; every active job gets
+ * its own progress notification (slot id) plus one summary foreground
+ * notification. All notification writes go through one lock, so no matter
+ * which worker thread reports, the notification surface stays consistent.
+ * Cancel has two levels: a per-job «إلغاء» action on its own notification and
+ * the summary «إلغاء الكل» which also wipes the waiting queue.
  */
 public class DownloadService extends Service {
+
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Loc.wrap(base));
+    }
+
     public static final String EXTRA_URL = "url";
     public static final String EXTRA_DIRECT = "direct_url";
     public static final String EXTRA_REF = "direct_ref";
     /** v3.3: audio-only download — resolves the post, grabs its MP3/M4A track. */
     public static final String EXTRA_AUDIO = "audio_only";
     public static final String ACTION_CANCEL = "zs.videosaver.CANCEL";
+    public static final String ACTION_CANCEL_ONE = "zs.videosaver.CANCEL_ONE";
+    public static final String EXTRA_SLOT = "slot";
     public static final String ACTION_STATE = "zs.videosaver.STATE";
     public static final String EXTRA_STATE = "state"; // start | done | fail
     public static final String EXTRA_MSG = "msg";
@@ -57,18 +74,9 @@ public class DownloadService extends Service {
 
     private static final String CH_PROGRESS = "dl_progress";
     private static final String CH_ALERTS = "dl_alerts";
-    private static final int NOTIF_FG = 1;
-
-    private volatile boolean cancelled = false;
-    private Thread worker;
-    private int savedCount = 0;
-    private long savedBytes = 0;
-    private String savedKindLabel = "فيديو";
-    private boolean hevcWarn = false;
-    private File transcoded = null;
-    private String jobPlat = null;
-    private String jobSrcUrl = null;
-    private android.os.PowerManager.WakeLock wl = null;
+    private static final int NOTIF_FG = 1; // summary
+    private static final int NOTIF_JOB = 101; // per-job ids: 101..103
+    private static final int MAX_SLOTS = 3;
 
     /** Same link within 15s = accidental double tap — ignored, not re-downloaded. */
     private static String lastUrl = null;
@@ -77,6 +85,40 @@ public class DownloadService extends Service {
     /** Pending downloads — tapping "تنزيل" while busy queues instead of rejecting. */
     private static final java.util.List<String[]> QUEUE = new java.util.ArrayList<>();
     private static final int QUEUE_MAX = 5;
+
+    private final Object GATE = new Object(); // queue/dispatch/notification lock
+    private final java.util.Map<Integer, ActiveJob> ACTIVE = new java.util.LinkedHashMap<>();
+    private java.util.concurrent.ExecutorService pool = null;
+    private Thread dispatcher = null;
+    private volatile boolean svcCancelled = false;
+    private boolean fgUp = false;
+
+    /** v5.0: one self-contained download job — all per-run state lives here. */
+    private class ActiveJob {
+        final int slot;
+        final String url, direct, ref;
+        final boolean audio;
+        volatile boolean cancelled = false;
+        String plat = null;
+        String srcUrl = null;
+        int savedCount = 0;
+        long savedBytes = 0;
+        String kindLabel = getString(R.string.c_dls_kind_video);
+        boolean hevcWarn = false;
+        File transcoded = null;
+        Uri lastPublished = null;
+        String lastText = "";   // latest notification line (summary reads it)
+        int lastPct = -1;
+        android.os.PowerManager.WakeLock wl = null;
+
+        ActiveJob(int slot, String url, String direct, String ref, boolean audio) {
+            this.slot = slot;
+            this.url = url;
+            this.direct = direct;
+            this.ref = ref;
+            this.audio = audio;
+        }
+    }
 
     // ================= queue persistence (v3.8) =================
     // START_NOT_STICKY means the system may kill this service under pressure;
@@ -87,7 +129,7 @@ public class DownloadService extends Service {
     private void persistQueue() {
         try {
             org.json.JSONArray arr = new org.json.JSONArray();
-            synchronized (QUEUE) {
+            synchronized (GATE) {
                 for (String[] j : QUEUE) {
                     org.json.JSONObject o = new org.json.JSONObject();
                     o.put("u", j[0]);
@@ -106,7 +148,9 @@ public class DownloadService extends Service {
 
     private void restoreQueue() {
         try {
-            if (!QUEUE.isEmpty()) return;
+            synchronized (GATE) {
+                if (!QUEUE.isEmpty()) return;
+            }
             android.content.SharedPreferences sp =
                     getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
             String s = sp.getString("queue_sav", "");
@@ -117,7 +161,7 @@ public class DownloadService extends Service {
             }
             org.json.JSONArray arr = new org.json.JSONArray(s);
             int restored = 0;
-            synchronized (QUEUE) {
+            synchronized (GATE) {
                 for (int i = 0; i < arr.length() && QUEUE.size() < QUEUE_MAX; i++) {
                     org.json.JSONObject o = arr.optJSONObject(i);
                     if (o == null) continue;
@@ -131,106 +175,213 @@ public class DownloadService extends Service {
             }
             sp.edit().remove("queue_sav").apply();
             if (restored > 0) {
-                broadcast("start", "رجّعنا " + restored + " من الطابور المحفوظ ✓", null);
+                broadcastStatic("start", getString(R.string.c_dls_queue_restored,
+                        String.valueOf(restored)), null, null, null);
             }
         } catch (Exception ignored) {}
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
+    /** v5.0: 1..3 simultaneous jobs (settings section 03). */
+    private int maxParallel() {
+        int p = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getInt("parallel_dl", 1);
+        return p == 0 ? 1 : p == 2 ? 3 : 2;
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         ensureChannels(nm);
         if (intent != null && ACTION_CANCEL.equals(intent.getAction())) {
-            cancelled = true;
-            synchronized (QUEUE) { QUEUE.clear(); }
-            persistQueue();
-            stopForeground(true);
-            stopSelf();
+            cancelAll();
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_CANCEL_ONE.equals(intent.getAction())) {
+            int slot = intent.getIntExtra(EXTRA_SLOT, -1);
+            synchronized (GATE) {
+                ActiveJob j = ACTIVE.get(slot);
+                if (j != null) {
+                    j.cancelled = true;
+                    updateNotif(j, getString(R.string.c_dls_cancelling), -1);
+                }
+            }
             return START_NOT_STICKY;
         }
         String url = intent == null ? null : intent.getStringExtra(EXTRA_URL);
         if (url == null || url.trim().length() == 0) {
-            stopSelf();
+            maybeStopIdle();
             return START_NOT_STICKY;
         }
         long now = System.currentTimeMillis();
         if (url.equals(lastUrl) && now - lastUrlTs < 15_000) {
-            alert(nm, "الرابط ده جاري تحميله حاليًا — استنى ثواني", null);
-            stopForeground(true);
-            stopSelf();
+            alert(nm, getString(R.string.c_dls_dupe), null);
             return START_NOT_STICKY;
         }
         lastUrl = url;
         lastUrlTs = now;
-        // must call startForeground immediately after startForegroundService()
-        startAsForeground("جاري التحضير…");
+        svcCancelled = false;
         final String fUrl = url.trim();
         final String fDirect = intent.getStringExtra(EXTRA_DIRECT);
         final String fRef = intent.getStringExtra(EXTRA_REF);
         final boolean fAudio = intent.getIntExtra(EXTRA_AUDIO, 0) == 1;
-        if (worker != null && worker.isAlive()) {
-            boolean queued;
-            synchronized (QUEUE) {
-                queued = QUEUE.size() < QUEUE_MAX;
-                if (queued) QUEUE.add(new String[]{fUrl,
-                        fDirect == null ? "" : fDirect, fRef == null ? "" : fRef,
-                        fAudio ? "1" : "0"});
-            }
-            if (queued) {
-                persistQueue();
-                broadcast("start", "التحميل دخل الطابور — هيبدأ أول ما الحالي يخلص", null);
-                updateNotif("في طابور: تحميل جديد في الانتظار…", -1);
-            } else {
-                alert(nm, "الطابور مليان (" + QUEUE_MAX + ") — استنى شوية وجرب تاني", null);
-                broadcast("fail", "الطابور مليان، واحد في المرة", null);
-            }
+        boolean queued;
+        synchronized (GATE) {
+            queued = QUEUE.size() < QUEUE_MAX;
+            if (queued) QUEUE.add(new String[]{fUrl,
+                    fDirect == null ? "" : fDirect, fRef == null ? "" : fRef,
+                    fAudio ? "1" : "0"});
+        }
+        if (!queued) {
+            alert(nm, getString(R.string.c_dls_queue_full, String.valueOf(QUEUE_MAX)), null);
+            broadcastStatic("fail", getString(R.string.c_dls_queue_full_brief), null, fUrl, null);
             return START_NOT_STICKY;
         }
-        cancelled = false;
-        // v3.8: a queue that survived a service kill (system pressure) resumes
-        // right after the link that just arrived
-        restoreQueue();
-        worker = new Thread(() -> {
-            String[] job = new String[]{fUrl,
-                    fDirect == null ? "" : fDirect, fRef == null ? "" : fRef,
-                    fAudio ? "1" : "0"};
-            while (job != null && !cancelled) {
-                runJob(job[0], job[1].length() > 0 ? job[1] : null,
-                        job[2].length() > 0 ? job[2] : null, "1".equals(job[3]));
-                synchronized (QUEUE) { job = QUEUE.isEmpty() ? null : QUEUE.remove(0); }
-                persistQueue();
-            }
-            if (!cancelled) {
-                stopForeground(true);
-                stopSelf();
-            }
-        });
-        worker.start();
+        persistQueue();
+        startAsForeground();
+        // must call startForeground immediately after startForegroundService()
+        if (ACTIVE.isEmpty() && QUEUE.size() == 1) {
+            restoreQueue(); // v3.8: a queue that survived a service kill resumes
+            broadcastStatic("start", getString(R.string.c_dls_preparing), null, fUrl, null);
+        } else {
+            broadcastStatic("start", getString(R.string.c_dls_queued), null, fUrl, null);
+        }
+        refreshSummary();
+        ensureDispatcher();
         return START_NOT_STICKY;
     }
 
-    private void startAsForeground(String text) {
-        Notification n = buildProgress("Boooo", text, -1);
+    private void cancelAll() {
+        svcCancelled = true;
+        synchronized (GATE) {
+            QUEUE.clear();
+            for (ActiveJob j : ACTIVE.values()) j.cancelled = true;
+            GATE.notifyAll();
+        }
+        persistQueue();
+        stopForeground(true);
+        fgUp = false;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                this::stopSelf, 1200); // give the workers a beat to notice
+    }
+
+    /** Idle → dismiss the foreground and die (only the dispatcher calls this). */
+    private void maybeStopIdle() {
+        synchronized (GATE) {
+            if (!ACTIVE.isEmpty() || !QUEUE.isEmpty()) return;
+        }
+        stopForeground(true);
+        fgUp = false;
+        stopSelf();
+    }
+
+    private void ensureDispatcher() {
+        synchronized (GATE) {
+            if (dispatcher != null && dispatcher.isAlive()) return;
+            dispatcher = new Thread(this::dispatchLoop, "boooo-dispatch");
+            dispatcher.start();
+        }
+    }
+
+    /**
+     * v5.0 dispatcher: the only thread that moves jobs from QUEUE to ACTIVE.
+     * All capacity/queue decisions happen under GATE; workers report back via
+     * finishJob which notifies this loop to refill the slots.
+     */
+    private void dispatchLoop() {
+        if (pool == null || pool.isShutdown()) {
+            pool = java.util.concurrent.Executors.newFixedThreadPool(MAX_SLOTS);
+        }
+        while (true) {
+            ActiveJob j = null;
+            synchronized (GATE) {
+                while (true) {
+                    if (svcCancelled) return;
+                    if (QUEUE.isEmpty()) {
+                        if (ACTIVE.isEmpty()) {
+                            if (fgUp) {
+                                stopForeground(true);
+                                fgUp = false;
+                            }
+                            stopSelf();
+                            return;
+                        }
+                        try { GATE.wait(); } catch (InterruptedException e) { return; }
+                        continue;
+                    }
+                    if (ACTIVE.size() >= maxParallel()) {
+                        try { GATE.wait(); } catch (InterruptedException e) { return; }
+                        continue;
+                    }
+                    int slot = -1;
+                    for (int s = 0; s < MAX_SLOTS; s++) {
+                        if (!ACTIVE.containsKey(s)) { slot = s; break; }
+                    }
+                    if (slot < 0) { // defensive — capacity said yes but no slot
+                        try { GATE.wait(); } catch (InterruptedException e) { return; }
+                        continue;
+                    }
+                    String[] job = QUEUE.remove(0);
+                    String u = job[0];
+                    j = new ActiveJob(slot, u,
+                            job[1].length() > 0 ? job[1] : null,
+                            job[2].length() > 0 ? job[2] : null,
+                            "1".equals(job[3]));
+                    ACTIVE.put(slot, j);
+                    persistQueue();
+                    break;
+                }
+            }
+            final ActiveJob fj = j;
+            pool.execute(() -> {
+                try {
+                    runJob(fj);
+                } finally {
+                    finishJob(fj);
+                }
+            });
+        }
+    }
+
+    private void finishJob(ActiveJob j) {
+        if (j.wl != null) {
+            try { j.wl.release(); } catch (Exception ignored) {}
+            j.wl = null;
+        }
+        synchronized (GATE) {
+            ACTIVE.remove(j.slot);
+            nmClearJob(j.slot);
+            persistQueue();
+            GATE.notifyAll();
+        }
+        refreshSummary();
+    }
+
+    // ============================ notifications ============================
+
+    private void startAsForeground() {
+        if (fgUp) return;
+        Notification n = buildProgress("Boooo", getString(R.string.c_dls_preparing), -1, 0);
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIF_FG, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
             startForeground(NOTIF_FG, n);
         }
+        fgUp = true;
     }
 
     private void ensureChannels(NotificationManager nm) {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel p = new NotificationChannel(CH_PROGRESS, "تقدم التحميل", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel p = new NotificationChannel(CH_PROGRESS, getString(R.string.c_dls_chan_progress), NotificationManager.IMPORTANCE_LOW);
             p.setShowBadge(false);
             nm.createNotificationChannel(p);
-            NotificationChannel a = new NotificationChannel(CH_ALERTS, "تنبيهات التحميل", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel a = new NotificationChannel(CH_ALERTS, getString(R.string.c_dls_chan_alerts), NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(a);
         }
     }
 
-    private Notification buildProgress(String title, String text, int percent) {
+    private Notification buildProgress(String title, String text, int percent, int slot) {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CH_PROGRESS)
                 : new Notification.Builder(this);
@@ -238,22 +389,80 @@ public class DownloadService extends Service {
                 .setContentTitle(title)
                 .setContentText(text)
                 .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .addAction(0, "إلغاء", cancelPending());
+                .setOnlyAlertOnce(true);
+        if (slot >= 0) {
+            Intent i = new Intent(this, DownloadService.class)
+                    .setAction(ACTION_CANCEL_ONE).putExtra(EXTRA_SLOT, slot);
+            b.addAction(0, getString(R.string.c_dls_cancel), PendingIntent.getService(this, 2000 + slot, i,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        }
         if (percent >= 0) b.setProgress(100, percent, false);
         else b.setProgress(0, 0, true);
         return b.build();
     }
 
-    private PendingIntent cancelPending() {
+    private PendingIntent cancelAllPending() {
         Intent i = new Intent(this, DownloadService.class).setAction(ACTION_CANCEL);
         int fl = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         return PendingIntent.getService(this, 0, i, fl);
     }
 
-    private void updateNotif(String text, int percent) {
+    /** Per-job progress line + the shared summary, all under one lock. */
+    private void updateNotif(ActiveJob j, String text, int percent) {
+        synchronized (GATE) {
+            j.lastText = text;
+            j.lastPct = percent;
+            NotificationManager nm =
+                    (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            nm.notify(NOTIF_JOB + j.slot,
+                    buildProgress("Boooo • " + (j.plat == null ? "" : j.plat), text, percent, j.slot));
+            refreshSummaryLocked(nm);
+        }
+    }
+
+    private void nmClearJob(int slot) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.notify(NOTIF_FG, buildProgress("Boooo", text, percent));
+        nm.cancel(NOTIF_JOB + slot);
+        refreshSummaryLocked(nm);
+    }
+
+    private void refreshSummary() {
+        synchronized (GATE) {
+            NotificationManager nm =
+                    (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            refreshSummaryLocked(nm);
+        }
+    }
+
+    /** Summary = active count + queue count + the most recent progress line. */
+    private void refreshSummaryLocked(NotificationManager nm) {
+        if (!fgUp) return;
+        int q;
+        synchronized (GATE) { q = QUEUE.size(); }
+        int a = ACTIVE.size();
+        String line;
+        ActiveJob newest = null;
+        for (ActiveJob j : ACTIVE.values()) newest = j;
+        if (newest != null) {
+            line = getString(R.string.c_dls_sum_active, String.valueOf(a))
+                    + (q > 0 ? getString(R.string.c_dls_sum_wait, String.valueOf(q)) : "")
+                    + getString(R.string.c_dls_sum_latest, newest.lastText);
+        } else {
+            line = q > 0 ? getString(R.string.c_dls_sum_only_wait, String.valueOf(q))
+                    : getString(R.string.c_dls_preparing);
+        }
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CH_PROGRESS)
+                : new Notification.Builder(this);
+        b.setSmallIcon(R.drawable.ic_stat_down)
+                .setContentTitle("Boooo")
+                .setContentText(line)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .addAction(0, getString(R.string.c_dls_cancel_all), cancelAllPending());
+        if (newest != null && newest.lastPct >= 0) b.setProgress(100, newest.lastPct, false);
+        else b.setProgress(0, 0, true);
+        nm.notify(NOTIF_FG, b.build());
     }
 
     private void alert(NotificationManager nm, String msg, String retryUrl) {
@@ -266,7 +475,7 @@ public class DownloadService extends Service {
                 .setAutoCancel(true);
         if (retryUrl != null) {
             Intent retry = new Intent(this, DownloadService.class).putExtra(EXTRA_URL, retryUrl);
-            b.addAction(0, "إعادة المحاولة", PendingIntent.getService(this,
+            b.addAction(0, getString(R.string.c_dls_retry), PendingIntent.getService(this,
                     (int) (System.currentTimeMillis() % 50000), retry,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         }
@@ -275,7 +484,7 @@ public class DownloadService extends Service {
 
     /** Thrown when the signed CDN URL died mid-job (403/410) — re-resolve needed. */
     private static class LinkExpiredException extends Exception {
-        LinkExpiredException() { super("الرابط انتهت صلاحيته"); }
+        LinkExpiredException(String m) { super(m); }
     }
 
     private static class InvalidMediaException extends Exception {
@@ -288,40 +497,42 @@ public class DownloadService extends Service {
      * through a different source until one produces a valid file. An expired
      * signed URL (403/410) just re-resolves — no backend is banned.
      */
-    private void runJob(String pageUrl, String directUrl, String directRef, boolean audioOnly) {        Extractors.applyPrefs(this); // pace / watermark / filename settings live here
-        jobPlat = LinkDetector.detect(pageUrl).name();
-        jobSrcUrl = pageUrl;
+    private void runJob(ActiveJob j) {
+        Extractors.applyPrefs(this); // pace / watermark / filename settings live here
+        j.plat = LinkDetector.detect(j.url).name();
+        j.srcUrl = j.url;
         // v3.5: keep the CPU awake for the whole download — screen-off Doze
         // used to throttle long saves on battery-saver devices
         try {
             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
             if (pm != null) {
-                wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Boooo:dl");
-                wl.setReferenceCounted(false);
-                wl.acquire(30 * 60 * 1000L);
+                j.wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                        "Boooo:dl" + j.slot);
+                j.wl.setReferenceCounted(false);
+                j.wl.acquire(30 * 60 * 1000L);
             }
         } catch (Exception ignored) {}
         try {
             enforceNetworkPref();
-            LinkDetector.Platform p = LinkDetector.detect(pageUrl);
+            LinkDetector.Platform p = LinkDetector.detect(j.url);
             String key = Extractors.chainKey(p);
-            broadcast("start", "جاري تحليل الرابط…", null);
-            updateNotif("جاري تحليل الرابط…", -1);
+            broadcast(j, "start", getString(R.string.c_dls_resolving), null);
+            updateNotif(j, getString(R.string.c_dls_resolving), -1);
             Exception lastErr = null;
-            for (int cycle = 1; cycle <= 3 && !cancelled; cycle++) {
+            for (int cycle = 1; cycle <= 3 && !j.cancelled; cycle++) {
                 Extractors.VideoInfo info;
                 if (p == LinkDetector.Platform.DIRECT) {
                     // v3.5: the pasted link IS the media (mp3/m4a/wav/ogg)
-                    info = new Extractors.VideoInfo(pageUrl, "", null);
+                    info = new Extractors.VideoInfo(j.url, "", null);
                     info.kind = "audio";
-                } else if (audioOnly) {
+                } else if (j.audio) {
                     // v3.3 audio path: resolve the post, then ride its sound track
-                    info = resolveWithRetry(p, pageUrl, cycle == 1);
+                    info = resolveWithRetry(j, p, j.url, cycle == 1);
                     if (info.audioUrl == null || info.audioUrl.trim().length() == 0) {
                         if ("audio".equals(info.kind)) {
                             // music-only post: the main URL IS the audio track
                         } else {
-                            throw new Exception("الصوت مش متاح للمنشور ده — نزّل الفيديو عادي وزر الصوت هيشتغل مع البوستات اللي فيها صوت مستقل");
+                            throw new Exception(getString(R.string.c_dls_no_audio_track));
                         }
                     } else {
                         Extractors.VideoInfo ai = new Extractors.VideoInfo(info.audioUrl,
@@ -330,69 +541,67 @@ public class DownloadService extends Service {
                         ai.kind = "audio";
                         info = ai;
                     }
-                } else if (cycle == 1 && directUrl != null && directUrl.length() > 0) {
+                } else if (cycle == 1 && j.direct != null && j.direct.length() > 0) {
                     // quality picked in the panel — download that exact rendition
-                    info = new Extractors.VideoInfo(directUrl, "", directRef);
+                    info = new Extractors.VideoInfo(j.direct, "", j.ref);
                 } else {
                     if (cycle > 1) {
-                        broadcast("start", "بجرب مصدر تاني…", null);
-                        updateNotif("بجرب مصدر تاني…", -1);
+                        broadcast(j, "start", getString(R.string.c_dls_try_other), null);
+                        updateNotif(j, getString(R.string.c_dls_try_other), -1);
                     }
-                    info = resolveWithRetry(p, pageUrl, cycle == 1);
+                    info = resolveWithRetry(j, p, j.url, cycle == 1);
                 }
-                String baseName = makeFileName(info, pageUrl);
+                String baseName = makeFileName(info, j.url);
                 try {
                     // v3.5: show the real size up front — HEAD the CDN for Content-Length
                     long psize = probeSize(info.url, info.referer);
-                    updateNotif("جاري التحميل" + (psize > 0 ? " (" + fmtMB(psize) + ")" : "")
-                            + "… " + baseName, 0);
-                    if (psize > 0) broadcast("start", "بدأ التحميل — الحجم " + fmtMB(psize), null);
+                    updateNotif(j, getString(R.string.c_dls_dl_file,
+                            psize > 0 ? " (" + fmtMB(psize) + ")" : "", baseName), 0);
+                    if (psize > 0) broadcast(j, "start", getString(R.string.c_dls_dl_size, fmtMB(psize)), null);
                     // v3.6: on the final cycle an H.265 file is accepted with a
                     // warning instead of failing the whole job
-                    Uri saved = downloadToGallery(info, baseName, cycle == 3);
+                    Uri saved = downloadToGallery(j, info, baseName, cycle == 3);
                     Extractors.clearBans(key);
-                    if (cancelled) return;
+                    if (j.cancelled) return;
                     // session totals for the stats bento
                     android.content.SharedPreferences stats = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
-                    stats.edit().putLong("total_dl", stats.getLong("total_dl", 0) + savedCount)
-                            .putLong("total_bytes", stats.getLong("total_bytes", 0) + savedBytes).apply();
-                    doneNotif(saved);
-                    if (hevcWarn) {
+                    stats.edit().putLong("total_dl", stats.getLong("total_dl", 0) + j.savedCount)
+                            .putLong("total_bytes", stats.getLong("total_bytes", 0) + j.savedBytes).apply();
+                    doneNotif(j, saved);
+                    if (j.hevcWarn) {
                         // v3.8: the wording knows where the file actually lives
                         boolean saf = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
                                 .getString("saf_tree", "").length() > 0;
-                        broadcast("done", saf
-                                ? "اتحفظ بصيغة H.265 في مجلدك المختار — واتساب مش هيشغله، "
-                                + "افتحه بمشغل زي VLC أو MX Player"
-                                : "اتحفظ بصيغة H.265 — واتساب مش هيشغله لكن الجاليري والويفر "
-                                + "هيشغلوه (ده أحسن مصدر متاح)",
+                        broadcast(j, "done", saf
+                                ? getString(R.string.c_dls_hevc_saf)
+                                : getString(R.string.c_dls_hevc_gallery),
                                 saved == null ? null : saved.toString());
                     } else {
-                        broadcast("done", doneText(), saved == null ? null : saved.toString());
+                        broadcast(j, "done", doneText(j), saved == null ? null : saved.toString());
                     }
-                    return; // worker loop stops the service when the queue drains
+                    return;
                 } catch (InvalidMediaException ime) {
                     lastErr = ime;
                     Extractors.banBackend(key, info.backend);
-                    broadcast("start", "الملف مش متوافق — بجرب مصدر تاني تلقائيًا…", null);
-                    updateNotif("الملف مش متوافق — بجرب مصدر تاني…", -1);
+                    broadcast(j, "start", getString(R.string.c_dls_incompatible), null);
+                    updateNotif(j, getString(R.string.c_dls_incompatible_short), -1);
                 } catch (LinkExpiredException le) {
                     // signed URL died — resolve again, same backend is still fine
                     lastErr = le;
-                    broadcast("start", "الرابط انتهت صلاحيته — بجيبه من جديد تلقائيًا…", null);
-                    updateNotif("الرابط انتهت صلاحيته — بجيبه من جديد…", -1);
+                    broadcast(j, "start", getString(R.string.c_dls_expired_reb), null);
+                    updateNotif(j, getString(R.string.c_dls_expired_short), -1);
                 }
             }
-            throw lastErr == null ? new Exception("فشل التحميل") : lastErr;
+            throw lastErr == null ? new Exception(getString(R.string.c_dls_failed)) : lastErr;
         } catch (Exception e) {
-            if (cancelled) return;
-            String msg = friendly(e.getMessage(), LinkDetector.detect(pageUrl));
-            alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE), msg, pageUrl);
-            broadcast("fail", msg, null);
+            if (j.cancelled) return;
+            String msg = friendly(e.getMessage(), LinkDetector.detect(j.url));
+            alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE), msg, j.url);
+            broadcast(j, "fail", msg, null);
         } finally {
-            if (wl != null) {
-                try { wl.release(); } catch (Exception ignored) {}
-                wl = null;
+            if (j.wl != null) {
+                try { j.wl.release(); } catch (Exception ignored) {}
+                j.wl = null;
             }
         }
     }
@@ -416,37 +625,37 @@ public class DownloadService extends Service {
         String m = raw == null ? "" : raw;
         String name = LinkDetector.platformName(p);
         if (m.contains("Url parsing")) {
-            return "الرابط القصير غير صالح أو منتهي — افتح البوست في " + name
-                    + " وانسخ الرابط من زر المشاركة وجرب تاني";
+            return getString(R.string.c_dls_f_short, name);
         }
         if (m.contains("403")) {
-            return name + " حجب الطلبات من الشبكة دي مؤقتًا (403) — استنى دقيقة أو بدّل الشبكة (واي فاي/بيانات) وجرب تاني";
+            return getString(R.string.c_dls_f_403, name);
         }
         if (m.contains("410")) {
-            return "الرابط انتهت صلاحيته (" + name + ") — جرب تاني وهيحتاج يتحل من جديد";
+            return getString(R.string.c_dls_f_410, name);
         }
         if (m.contains("429")) {
-            return "طلبات كتير في وقت قصير (" + name + ") — استنى دقيقة وجرب تاني";
+            return getString(R.string.c_dls_f_429, name);
         }
         if (m.contains("rate-limit")) {
-            return "الخدمة الوسيطة وصلت حدودها المجانية — استنى دقيقة وجرب تاني";
+            return getString(R.string.c_dls_f_rate);
         }
         if (m.contains("تسجيل دخول")) {
-            return "المنشور خاص أو محتاج تسجيل دخول — البوستات الخاصة مش بتتنزل بدون حساب";
+            return getString(R.string.c_dls_f_login);
         }
         if (m.contains("فشل الاستخراج")) {
-            return "فشل الاستخراج من كل المصادر — تأكد إن البوست عام واعتدى تاني بعد دقيقة";
+            return getString(R.string.c_dls_f_extract);
         }
         return m.length() > 140 ? m.substring(0, 140) : m;
     }
 
-    private Extractors.VideoInfo resolveWithRetry(LinkDetector.Platform p, String url, boolean firstCycle) throws Exception {
+    private Extractors.VideoInfo resolveWithRetry(ActiveJob j, LinkDetector.Platform p,
+            String url, boolean firstCycle) throws Exception {
         try {
             return Extractors.resolveFresh(p, url, this);
         } catch (Exception e1) {
             if (!firstCycle) throw e1;
-            broadcast("start", "المحاولة الأولى فشلت — جاري إعادة المحاولة…", null);
-            updateNotif("المحاولة الأولى فشلت — إعادة المحاولة…", -1);
+            broadcast(j, "start", getString(R.string.c_dls_retry1_b), null);
+            updateNotif(j, getString(R.string.c_dls_retry1_s), -1);
             Thread.sleep(1500);
             return Extractors.resolveFresh(p, url, this);
         }
@@ -503,17 +712,18 @@ public class DownloadService extends Service {
     private String kindLabel(String kind, int count) {
         switch (kind) {
             case "jpg": case "png": case "webp": case "gif":
-                return count > 1 ? count + " صور" : "صورة";
+                return count > 1 ? getString(R.string.c_dls_photos_n, String.valueOf(count))
+                        : getString(R.string.c_dls_photo);
             case "m4a": case "mp3":
-                return "الصوت";
+                return getString(R.string.c_dls_audio_label);
             default:
-                return "الفيديو";
+                return getString(R.string.c_dls_video_label);
         }
     }
 
-    private String doneText() {
-        return "تم حفظ " + savedKindLabel + " (" + fmtMB(savedBytes) + ")"
-                + (savedCount > 1 ? " — " + savedCount + " ملفات" : "");
+    private String doneText(ActiveJob j) {
+        return getString(R.string.c_dls_done, j.kindLabel, fmtMB(j.savedBytes))
+                + (j.savedCount > 1 ? getString(R.string.c_dls_done_multi, String.valueOf(j.savedCount)) : "");
     }
 
     // ============================ download & publish ============================
@@ -523,47 +733,49 @@ public class DownloadService extends Service {
      * a temp file, classifies the real content, validates it, then publishes it
      * under the correct name/MIME. Nothing invalid reaches the gallery.
      */
-    private Uri downloadToGallery(Extractors.VideoInfo info, String baseName, boolean acceptHevc) throws Exception {
+    private Uri downloadToGallery(ActiveJob j, Extractors.VideoInfo info,
+            String baseName, boolean acceptHevc) throws Exception {
         List<String> urls = new ArrayList<>();
         urls.add(info.url);
         if ("image".equals(info.kind) && info.extraUrls != null) urls.addAll(info.extraUrls);
         boolean multi = urls.size() > 1;
         Uri first = null;
-        savedCount = 0;
-        savedBytes = 0;
-        hevcWarn = false;
-        transcoded = null;
-        for (int i = 0; i < urls.size() && !cancelled; i++) {
+        j.savedCount = 0;
+        j.savedBytes = 0;
+        j.hevcWarn = false;
+        j.transcoded = null;
+        for (int i = 0; i < urls.size() && !j.cancelled; i++) {
             String suffix = multi ? String.format(Locale.US, "_%02d", i + 1) : "";
-            File tmp = new File(getCacheDir(), "boooo_" + System.currentTimeMillis() + "_" + i);
+            File tmp = new File(getCacheDir(), "boooo_" + j.slot + "_"
+                    + System.currentTimeMillis() + "_" + i);
             File use = tmp; // may be swapped for the remuxed copy (v3.6)
             try {
-                savedBytes += robustPipeToFile(urls.get(i), info.referer, tmp);
+                j.savedBytes += robustPipeToFile(j, urls.get(i), info.referer, tmp);
                 byte[] head = readHead(tmp);
                 String kind = classifyBytes(head);
                 if (kind.equals("html")) {
-                    throw new InvalidMediaException("الرابط رجّع صفحة ويب مش وسائط — بنجرب مصدر تاني");
+                    throw new InvalidMediaException(getString(R.string.c_dls_html));
                 }
                 if (kind.equals("unknown")) {
-                    throw new InvalidMediaException("الملف مش MP4 سليم — بنجرب مصدر تاني");
+                    throw new InvalidMediaException(getString(R.string.c_dls_bad_mp4));
                 }
                 // "فيديو نزل صورة": a video-expecting backend handing back a poster
                 // image means that source is wrong — reject it, the next backend
                 // (embed/graphql) returns the real video_url
                 if ("video".equals(info.kind)
                         && (kind.equals("jpg") || kind.equals("png") || kind.equals("webp") || kind.equals("gif"))) {
-                    throw new InvalidMediaException("المصدر رجّع صورة بدل الفيديو — بنجرب مصدر تاني");
+                    throw new InvalidMediaException(getString(R.string.c_dls_got_image));
                 }
-                validateFile(tmp, head, kind, acceptHevc);
-                if (transcoded != null) { // v3.7: the H.264 copy replaces the HEVC one
-                    use = transcoded;
+                validateFile(j, tmp, head, kind, acceptHevc);
+                if (j.transcoded != null) { // v3.7: the H.264 copy replaces the HEVC one
+                    use = j.transcoded;
                     head = readHead(use);
                     kind = classifyBytes(head);
                 }
                 // v3.6: fragmented downloads (styp/msdh brand) confuse gallery
                 // players and WhatsApp — repack into one clean progressive MP4
                 String brand = new String(head, 8, 4, java.nio.charset.StandardCharsets.US_ASCII);
-                if (transcoded == null && kind.equals("mp4")
+                if (j.transcoded == null && kind.equals("mp4")
                         && (brand.startsWith("styp") || brand.startsWith("msdh"))) {
                     try {
                         File fixed = remuxToProgressive(tmp);
@@ -574,10 +786,10 @@ public class DownloadService extends Service {
                     } catch (Exception rx) { /* keep the original — it may still play */ }
                 }
                 String fname = baseName + suffix + extOf(kind);
-                if (i == 0) savedKindLabel = kindLabel(kind, urls.size());
-                publish(use, fname, mimeOf(kind), kind);
-                savedCount++;
-                if (first == null) first = galleryUri(fname);
+                if (i == 0) j.kindLabel = kindLabel(kind, urls.size());
+                publish(j, use, fname, mimeOf(kind), kind);
+                j.savedCount++;
+                if (first == null) first = galleryUri(j, fname);
                 // photo posts: keep the caption next to the images
                 if (i == 0 && "image".equals(info.kind) && info.title != null
                         && info.title.trim().length() > 0) {
@@ -611,7 +823,7 @@ public class DownloadService extends Service {
                 if (mime.startsWith("video/") && vf == null) vf = fmt;
                 else if (mime.startsWith("audio/") && af == null) af = fmt;
             }
-            if (vf == null) throw new Exception("مفيش مسار فيديو للتصليح");
+            if (vf == null) throw new Exception(getString(R.string.c_dls_no_video_track));
             File out = new File(src.getAbsolutePath() + ".fix");
             android.media.MediaMuxer mux = new android.media.MediaMuxer(
                     out.getAbsolutePath(),
@@ -622,7 +834,7 @@ public class DownloadService extends Service {
                 mux.start();
                 boolean any = copyTrack(src.getAbsolutePath(), "video/", vIdx, mux);
                 if (aIdx >= 0) copyTrack(src.getAbsolutePath(), "audio/", aIdx, mux);
-                if (!any) throw new Exception("فشل نسخ المسارات");
+                if (!any) throw new Exception(getString(R.string.c_dls_mux_fail));
                 return out;
             } finally {
                 try { mux.stop(); } catch (Exception ignored) {}
@@ -661,7 +873,8 @@ public class DownloadService extends Service {
         }
     }
 
-    private byte[] readHead(File f) throws Exception {        InputStream in = new FileInputStream(f);
+    private byte[] readHead(File f) throws Exception {
+        InputStream in = new FileInputStream(f);
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;
@@ -673,10 +886,12 @@ public class DownloadService extends Service {
     }
 
     /** Codec/magic verification per real kind — invalid files never publish. */
-    private void validateFile(File f, byte[] head, String kind, boolean acceptHevc) throws Exception {
+    private void validateFile(ActiveJob j, File f, byte[] head, String kind,
+            boolean acceptHevc) throws Exception {
         if (kind.equals("mp4")) {
             if (head.length < 30720) {
-                throw new InvalidMediaException("الملف نزل ناقص (" + head.length + " بايت) — بنجرب مصدر تاني");
+                throw new InvalidMediaException(getString(R.string.c_dls_truncated,
+                        String.valueOf(head.length)));
             }
             boolean boxed = true;
             String type = new String(head, 4, 4, java.nio.charset.StandardCharsets.US_ASCII);
@@ -691,7 +906,7 @@ public class DownloadService extends Service {
                 }
             }
             if (!boxed) {
-                throw new InvalidMediaException("الملف مش MP4 سليم — بنجرب مصدر تاني");
+                throw new InvalidMediaException(getString(R.string.c_dls_bad_mp4));
             }
             // full-file scan: WhatsApp status rejects H.265/HEVC
             InputStream in = new FileInputStream(f);
@@ -699,32 +914,32 @@ public class DownloadService extends Service {
             in.close();
             if (hevc) {
                 if (!acceptHevc) {
-                    throw new InvalidMediaException("الفيديو بصيغة H.265 مش متوافقة مع واتساب — بنجرب مصدر تاني");
+                    throw new InvalidMediaException(getString(R.string.c_dls_hevc));
                 }
                 // v3.7: last cycle — try a REAL transcode to H.264 first.
                 // Success = WhatsApp plays it. Any failure keeps the
                 // save-with-warning path so the download is never lost.
-                transcoded = null;
+                j.transcoded = null;
                 if (Transcoder.canTranscode()) {
                     try {
                         File conv = Transcoder.toH264(f, frac -> {
                             int pct = Math.round(frac * 100f);
-                            updateNotif("جاري تحويل الفيديو لصيغة واتساب… " + pct + "%", pct);
+                            updateNotif(j, getString(R.string.c_dls_transcoding, String.valueOf(pct)), pct);
                         });
                         if (conv != null && conv.length() > 4096
                                 && classifyBytes(readHead(conv)).equals("mp4")) {
-                            transcoded = conv;
+                            j.transcoded = conv;
                         } else if (conv != null) conv.delete();
                     } catch (Exception tx) { /* warn path below */ }
                 }
-                if (transcoded == null) hevcWarn = true;
+                if (j.transcoded == null) j.hevcWarn = true;
             }
         } else if (kind.equals("jpg")) {
-            if (head.length < 3) throw new InvalidMediaException("الصورة نزلت تالفة — بنجرب مصدر تاني");
+            if (head.length < 3) throw new InvalidMediaException(getString(R.string.c_dls_img_corrupt));
         } else if (kind.equals("png") || kind.equals("gif") || kind.equals("webp")) {
-            if (head.length < 12) throw new InvalidMediaException("الصورة نزلت تالفة — بنجرب مصدر تاني");
+            if (head.length < 12) throw new InvalidMediaException(getString(R.string.c_dls_img_corrupt));
         } else if (kind.equals("m4a") || kind.equals("mp3")) {
-            if (head.length < 1024) throw new InvalidMediaException("الملف الصوتي نزل ناقص — بنجرب مصدر تاني");
+            if (head.length < 1024) throw new InvalidMediaException(getString(R.string.c_dls_audio_trunc));
         }
     }
 
@@ -758,18 +973,16 @@ public class DownloadService extends Service {
         } catch (Exception ignored) {}
     }
 
-    private Uri lastPublished;
-
     /** Videos land in Movies/VideoSaver, images in Pictures, audio in Music. */
-    private void publish(File tmp, String name, String mime, String kind) throws Exception {
-        lastPublished = null;
+    private void publish(ActiveJob j, File tmp, String name, String mime, String kind) throws Exception {
+        j.lastPublished = null;
         // v3.7: a user-chosen save folder (SAF) wins when set; any failure
         // falls back to the gallery path below
         String tree = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
                 .getString("saf_tree", "");
         if (tree.length() > 0) {
             try {
-                lastPublished = publishSaf(tmp, name, mime, tree);
+                j.lastPublished = publishSaf(tmp, name, mime, tree);
                 return;
             } catch (Exception e) { /* fall back to the gallery */ }
         }
@@ -788,7 +1001,7 @@ public class DownloadService extends Service {
                     : audio ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                     : MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
             Uri uri = getContentResolver().insert(collection, cv);
-            if (uri == null) throw new Exception("فشل إنشاء الملف في المعرض");
+            if (uri == null) throw new Exception(getString(R.string.c_dls_publish_fail));
             try {
                 OutputStream os = getContentResolver().openOutputStream(uri);
                 FileInputStream in = new FileInputStream(tmp);
@@ -800,7 +1013,7 @@ public class DownloadService extends Service {
                 cv.clear();
                 cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 getContentResolver().update(uri, cv, null, null);
-                lastPublished = uri;
+                j.lastPublished = uri;
             } catch (Exception e) {
                 try { getContentResolver().delete(uri, null, null); } catch (Exception ignored) {}
                 throw e;
@@ -808,7 +1021,7 @@ public class DownloadService extends Service {
         } else {
             File dir = new File(Environment.getExternalStoragePublicDirectory(sub), "VideoSaver");
             if (!dir.exists() && !dir.mkdirs()) {
-                throw new Exception("تعذر إنشاء مجلد الحفظ — أعط صلاحية التخزين وارجع");
+                throw new Exception(getString(R.string.c_dls_dir_fail));
             }
             File f = new File(dir, name);
             FileInputStream in = new FileInputStream(tmp);
@@ -820,7 +1033,7 @@ public class DownloadService extends Service {
             os.close();
             MediaScannerConnection.scanFile(this, new String[]{f.getAbsolutePath()},
                     new String[]{mime}, null);
-            lastPublished = Uri.fromFile(f);
+            j.lastPublished = Uri.fromFile(f);
         }
     }
 
@@ -831,11 +1044,11 @@ public class DownloadService extends Service {
                 treeUri, android.provider.DocumentsContract.getTreeDocumentId(treeUri));
         android.net.Uri doc = android.provider.DocumentsContract.createDocument(
                 getContentResolver(), dirUri, mime, name);
-        if (doc == null) throw new Exception("تعذر إنشاء الملف في المجلد المختار");
+        if (doc == null) throw new Exception(getString(R.string.c_dls_saf_create_fail));
         try {
             InputStream in = new FileInputStream(tmp);
             OutputStream os = getContentResolver().openOutputStream(doc, "w");
-            if (os == null) throw new Exception("تعذر فتح الملف للكتابة");
+            if (os == null) throw new Exception(getString(R.string.c_dls_saf_open_fail));
             byte[] buf = new byte[1 << 16];
             int n;
             while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
@@ -848,8 +1061,8 @@ public class DownloadService extends Service {
         }
     }
 
-    private Uri galleryUri(String name) {
-        if (lastPublished != null) return lastPublished;
+    private Uri galleryUri(ActiveJob j, String name) {
+        if (j.lastPublished != null) return j.lastPublished;
         // legacy scan is async — approximate with a file URI
         File f = new File(new File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS), "VideoSaver"), name);
@@ -868,13 +1081,13 @@ public class DownloadService extends Service {
     }
 
     /** Downloads with up to 3 attempts, resuming from the last received byte on retry. */
-    private long robustPipeToFile(String url, String referer, File target) throws Exception {
+    private long robustPipeToFile(ActiveJob j, String url, String referer, File target) throws Exception {
         long offset = 0;
         Exception last = null;
-        for (int attempt = 1; attempt <= 3 && !cancelled; attempt++) {
+        for (int attempt = 1; attempt <= 3 && !j.cancelled; attempt++) {
             try {
                 OutputStream os = new FileOutputStream(target, offset > 0);
-                long wrote = pipe(url, referer, os, offset);
+                long wrote = pipe(j, url, referer, os, offset);
                 return offset + wrote;
             } catch (Exception e) {
                 if ("cancelled".equals(e.getMessage())) throw e;
@@ -884,12 +1097,12 @@ public class DownloadService extends Service {
                 offset = target.length();
                 if (attempt < 3) {
                     // growing backoff: 1.5s → 3s — CDN errors rarely clear instantly
-                    updateNotif("انقطع الاتصال — بستكمل من " + fmtMB(offset) + "…", -1);
+                    updateNotif(j, getString(R.string.c_dls_resuming, fmtMB(offset)), -1);
                     try { Thread.sleep(attempt == 1 ? 1500 : 3000); } catch (InterruptedException ie) { throw e; }
                 }
             }
         }
-        throw last == null ? new Exception("فشل التحميل") : last;
+        throw last == null ? new Exception(getString(R.string.c_dls_failed)) : last;
     }
 
     /** Opens the URL following up to 5 redirects (CDNs love to bounce). */
@@ -904,28 +1117,29 @@ public class DownloadService extends Service {
                 code = c.getResponseCode();
             } catch (Exception e) {
                 c.disconnect();
-                throw new Exception("فشل الاتصال بالخادم");
+                throw new Exception(getString(R.string.c_dls_conn_fail));
             }
             HttpUtil.storeCookies(current, c); // v3.6: keep CDN sessions warm
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = c.getHeaderField("Location");
                 c.disconnect();
-                if (loc == null) throw new Exception("رد توجيه بدون عنوان");
+                if (loc == null) throw new Exception(getString(R.string.c_dls_redirect_no_loc));
                 current = new URL(new URL(current), loc).toString();
                 continue;
             }
             if (code == 403 || code == 410) {
                 // signed CDN URLs expire fast — a fresh resolve gets a new one
                 c.disconnect();
-                throw new LinkExpiredException();
+                throw new LinkExpiredException(getString(R.string.c_dls_link_expired));
             }
             return c;
         }
-        throw new Exception("عدد كبير من عمليات إعادة التوجيه");
+        throw new Exception(getString(R.string.c_dls_too_many_redirects));
     }
 
     /** Streams the body; returns bytes written this pass (for resume math). */
-    private long pipe(String url, String referer, OutputStream out, long offset) throws Exception {
+    private long pipe(ActiveJob j, String url, String referer, OutputStream out,
+            long offset) throws Exception {
         HttpURLConnection c = follow(url, referer, offset);
         int code = c.getResponseCode();
         if (code == 416) { // range beyond file size — treat as complete
@@ -939,7 +1153,7 @@ public class DownloadService extends Service {
         }
         if (code < 200 || code >= 300) {
             c.disconnect();
-            throw new Exception("فشل التحميل (HTTP " + code + ")");
+            throw new Exception(getString(R.string.c_dls_http_fail, String.valueOf(code)));
         }
         long len = c.getContentLengthLong();
         long total = code == 206 ? offset + len : len;
@@ -950,7 +1164,7 @@ public class DownloadService extends Service {
         int n;
         try {
             while ((n = in.read(buf)) > 0) {
-                if (cancelled) throw new Exception("cancelled");
+                if (j.cancelled) throw new Exception("cancelled");
                 out.write(buf, 0, n);
                 done += n;
                 long now = System.currentTimeMillis();
@@ -958,12 +1172,12 @@ public class DownloadService extends Service {
                     lastNotif = now;
                     int pct = total > 0 ? (int) (done * 100 / total) : -1;
                     double secs = Math.max(0.5, (now - startedAt) / 1000.0);
-                    updateNotif("جاري التحميل… " + fmtMB(done)
-                            + (total > 0 ? " / " + fmtMB(total) : "")
-                            + " • " + String.format(Locale.US, "%.1f MB/s",
-                                    ((done - offset) / 1048576.0) / secs), pct);
+                    String speed = String.format(Locale.US, "%.1f MB/s", ((done - offset) / 1048576.0) / secs);
+                    updateNotif(j, total > 0
+                            ? getString(R.string.c_dls_prog_full, fmtMB(done), fmtMB(total), speed)
+                            : getString(R.string.c_dls_prog_partial, fmtMB(done), speed), pct);
                     // live progress for the floating panel (registered receiver)
-                    broadcastProgress(pct);
+                    broadcastProgress(j, pct);
                 }
             }
         } finally {
@@ -971,7 +1185,7 @@ public class DownloadService extends Service {
             try { out.close(); } catch (Exception ignored) {}
             c.disconnect();
         }
-        if (total > 0 && done < total) throw new Exception("اتقطع الاتصال عند " + fmtMB(done));
+        if (total > 0 && done < total) throw new Exception(getString(R.string.c_dls_truncated_conn, fmtMB(done)));
         return done - offset;
     }
 
@@ -987,26 +1201,25 @@ public class DownloadService extends Service {
                 (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         if (cm == null) return;
         android.net.Network n = cm.getActiveNetwork();
-        if (n == null) throw new Exception("مفيش اتصال بالإنترنت أصلًا");
+        if (n == null) throw new Exception(getString(R.string.c_dls_no_net));
         android.net.NetworkCapabilities cap = cm.getNetworkCapabilities(n);
         if (cap == null || !cap.hasCapability(
                 android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-            throw new Exception("الاتصال مش مستقر — افحص النت وجرب تاني");
+            throw new Exception(getString(R.string.c_dls_unstable));
         }
         boolean metered = !cap.hasCapability(
                 android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
-        if (metered) throw new Exception(
-                "خيار «Wi-Fi فقط» شغال — وصّل بالواي فاي أو اقفل الخيار من الإعدادات");
+        if (metered) throw new Exception(getString(R.string.c_dls_wifi_only));
     }
 
-    private void doneNotif(Uri uri) {
+    private void doneNotif(ActiveJob j, Uri uri) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CH_ALERTS)
                 : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_stat_down)
-                .setContentTitle("تم التحميل ✓")
-                .setContentText(doneText() + " — اضغط للفتح")
+                .setContentTitle(getString(R.string.c_dls_done_title))
+                .setContentText(getString(R.string.c_dls_done_open, doneText(j)))
                 .setAutoCancel(true);
         if (uri != null) {
             Intent open = new Intent(Intent.ACTION_VIEW);
@@ -1016,7 +1229,7 @@ public class DownloadService extends Service {
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.setContentIntent(openPi);
             // v3.4: an explicit open button next to the share one
-            b.addAction(0, "فتح", openPi);
+            b.addAction(0, getString(R.string.c_dls_open), openPi);
             // auto-open setting: the open activity comes up right after saving
             android.content.SharedPreferences sp =
                     getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
@@ -1027,9 +1240,9 @@ public class DownloadService extends Service {
             share.setType(guessMime(uri));
             share.putExtra(Intent.EXTRA_STREAM, uri);
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(share, "مشاركة الملف");
+            Intent chooser = Intent.createChooser(share, getString(R.string.c_dls_share_title));
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            b.addAction(0, "مشاركة", PendingIntent.getActivity(this, 1002, chooser,
+            b.addAction(0, getString(R.string.c_dls_share), PendingIntent.getActivity(this, 1002, chooser,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         }
         nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
@@ -1068,21 +1281,37 @@ public class DownloadService extends Service {
         return "video/mp4";
     }
 
-    private void broadcast(String state, String msg, String uri) {
+    private void broadcast(ActiveJob j, String state, String msg, String uri) {
         Intent i = new Intent(ACTION_STATE).setPackage(getPackageName());
         i.putExtra(EXTRA_STATE, state);
         i.putExtra(EXTRA_MSG, msg);
         if (uri != null) i.putExtra(EXTRA_URI, uri);
-        if (jobPlat != null) i.putExtra(EXTRA_PLAT, jobPlat);
-        if (jobSrcUrl != null) i.putExtra(EXTRA_SRC_URL, jobSrcUrl);
+        if (j.plat != null) i.putExtra(EXTRA_PLAT, j.plat);
+        if (j.srcUrl != null) i.putExtra(EXTRA_SRC_URL, j.srcUrl);
+        i.putExtra(EXTRA_SLOT, j.slot);
+        sendBroadcast(i);
+    }
+
+    /** Static-context broadcast (queue-full before any job object exists). */
+    private void broadcastStatic(String state, String msg, String uri, String srcUrl, String plat) {
+        Intent i = new Intent(ACTION_STATE).setPackage(getPackageName());
+        i.putExtra(EXTRA_STATE, state);
+        i.putExtra(EXTRA_MSG, msg);
+        if (uri != null) i.putExtra(EXTRA_URI, uri);
+        if (srcUrl != null) i.putExtra(EXTRA_SRC_URL, srcUrl);
+        if (plat != null) i.putExtra(EXTRA_PLAT, plat);
         sendBroadcast(i);
     }
 
     /** Live progress line for the floating panel chip. */
-    private void broadcastProgress(int pct) {
+    private void broadcastProgress(ActiveJob j, int pct) {
         Intent i = new Intent(ACTION_STATE).setPackage(getPackageName());
         i.putExtra(EXTRA_STATE, "progress");
-        i.putExtra(EXTRA_MSG, pct >= 0 ? "جاري التحميل… " + pct + "%" : "جاري التحميل…");
+        i.putExtra(EXTRA_MSG, pct >= 0
+                ? getString(R.string.c_dls_prog_pct, String.valueOf(pct))
+                : getString(R.string.c_dls_prog));
+        if (j.srcUrl != null) i.putExtra(EXTRA_SRC_URL, j.srcUrl);
+        i.putExtra(EXTRA_SLOT, j.slot);
         sendBroadcast(i);
     }
 
