@@ -140,7 +140,7 @@
             android:layout_width="0dp" android:layout_height="42dp"
             android:layout_weight="1"
             android:background="@drawable/bg_chip_v4"
-            android:text="الصوت 🎧"
+            android:text="@string/c_lay_audio"
             android:textColor="#9FC2FF"/>
 
         <Button
@@ -149,7 +149,7 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/bg_chip_v4"
-            android:text="متصفح 🌐"
+            android:text="@string/c_lay_browser"
             android:textColor="#9FC2FF"/>
     </LinearLayout>
 
