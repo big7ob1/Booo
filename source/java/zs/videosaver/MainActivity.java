@@ -9,9 +9,11 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
@@ -22,7 +24,15 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+
 public class MainActivity extends Activity {
+
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Loc.wrap(base));
+    }
+
     private static final int[] ICONS = {R.drawable.ic_b1, R.drawable.ic_b2, R.drawable.ic_b3, R.drawable.ic_b4};
     private static final int[] BG_SEL = {R.drawable.bg_icon_selected, R.drawable.bg_icon_normal};
 
@@ -43,12 +53,12 @@ public class MainActivity extends Activity {
             String plat = i.getStringExtra(DownloadService.EXTRA_PLAT);
             String src = i.getStringExtra(DownloadService.EXTRA_SRC_URL);
             if ("done".equals(st)) {
-                tvStatus.setText("تم: " + msg);
+                tvStatus.setText(getString(R.string.b_main_state_done, msg));
                 tvStatus.setTextColor(0xFF34D399);
                 addHistory(msg, uri, plat, src);
                 refreshStats();
             } else if ("fail".equals(st)) {
-                tvStatus.setText("فشل: " + msg);
+                tvStatus.setText(getString(R.string.b_main_state_fail, msg));
                 tvStatus.setTextColor(0xFFF87171);
             } else {
                 tvStatus.setText(msg);
@@ -71,6 +81,11 @@ public class MainActivity extends Activity {
         tvHistoryTitle = findViewById(R.id.tvHistoryTitle);
         llHistory = findViewById(R.id.llHistory);
         histHeader = findViewById(R.id.histHeader);
+        // v5.0: date-range chips + export ride right under the history header
+        try {
+            android.view.ViewGroup hp = (android.view.ViewGroup) histHeader.getParent();
+            hp.addView(buildDateChips(), hp.indexOfChild(histHeader) + 1);
+        } catch (Exception ignored) {}
         tvPlatHint = findViewById(R.id.tvPlatHint);
         iconViews[0] = findViewById(R.id.ivIcon1);
         iconViews[1] = findViewById(R.id.ivIcon2);
@@ -115,14 +130,14 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnCopy).setOnClickListener(v -> {
             String u = LinkDetector.cleanUrl(etLink.getText().toString().trim());
             if (u == null || u.length() < 10) {
-                toast("مفيش رابط صالح للنسخ");
+                toast(getString(R.string.b_main_no_link_copy));
                 return;
             }
             etLink.setText(u);
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) {
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("u", u));
-                toast("الرابط النظيف اتنسخ ✓");
+                toast(getString(R.string.b_main_clean_copied));
             }
         });
         findViewById(R.id.btnOpenLast).setOnClickListener(v -> openLastFile());
@@ -137,10 +152,8 @@ public class MainActivity extends Activity {
             Intent s = new Intent(Intent.ACTION_SEND);
             s.setType("text/plain");
             s.putExtra(Intent.EXTRA_TEXT,
-                    "Boooo — بوووو: نزّل فيديوهات " + LinkDetector.supportedList()
-                            + " بزر عائم فوق الشاشة"
-                            + " — تصميم وتطوير محمود صوان");
-            startActivity(Intent.createChooser(s, "مشاركة التطبيق"));
+                    getString(R.string.b_main_share_text, LinkDetector.supportedList()));
+            startActivity(Intent.createChooser(s, getString(R.string.b_main_share_app)));
         });
         // press-scale micro animation on the accent actions
         pressFX(findViewById(R.id.btnDownload));
@@ -156,8 +169,8 @@ public class MainActivity extends Activity {
                     tvPlatHint.setVisibility(View.GONE);
                 } else {
                     tvPlatHint.setVisibility(View.VISIBLE);
-                    tvPlatHint.setText("المنصة: " + LinkDetector.platformEmoji(p) + " "
-                            + LinkDetector.platformName(p) + " — مدعوم ✓");
+                    tvPlatHint.setText(getString(R.string.b_main_platform_badge,
+                            LinkDetector.platformEmoji(p), LinkDetector.platformName(p)));
                 }
             }
         });
@@ -166,8 +179,8 @@ public class MainActivity extends Activity {
         btnStopBubble.setOnClickListener(v -> {
             if (OverlayService.running) {
                 startService(new Intent(this, OverlayService.class).setAction(OverlayService.ACTION_HIDE));
-                toast("تم إخفاء الزر");
-            } else toast("الزر مش شغال أصلاً");
+                toast(getString(R.string.b_main_bubble_hidden));
+            } else toast(getString(R.string.b_main_bubble_not_running));
         });
 
         for (int i = 0; i < 4; i++) {
@@ -258,7 +271,7 @@ public class MainActivity extends Activity {
             if (LinkDetector.detect(u) == LinkDetector.Platform.UNKNOWN) return;
             etLink.setText(u);
             etLink.setSelection(u.length());
-            tvStatus.setText("لقيت رابط في الحافظة — اضغط تنزيل ✓");
+            tvStatus.setText(getString(R.string.b_main_clipboard_found));
         } catch (Exception ignored) {}
     }
 
@@ -303,7 +316,7 @@ public class MainActivity extends Activity {
         } else {
             histHeader.setVisibility(View.GONE);
             llHistory.setVisibility(View.GONE);
-            toast("السجل مخفي");
+            toast(getString(R.string.b_main_hist_hidden));
         }
     }
 
@@ -322,9 +335,9 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
-            toast("لسه مفيش ملفات محفوظة");
+            toast(getString(R.string.b_main_no_saved_files));
         } catch (Exception ex) {
-            toast("تعذر فتح الملف");
+            toast(getString(R.string.b_main_open_failed));
         }
     }
 
@@ -367,6 +380,132 @@ public class MainActivity extends Activity {
      * disk).
      */
     private String histFilter = "";
+    /** v5.0 date range: 0 = all, 1 = today, 2 = this week, 3 = this month (30d). */
+    private int histDate = 0;
+    private TextView[] dateChips = new TextView[4];
+
+    /** v5.0: [الكل|اليوم|أسبوع|شهر] filter chips + 📤 export, one row. */
+    private View buildDateChips() {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(2));
+        String[] labels = {getString(R.string.b_main_chip_all), getString(R.string.b_main_chip_today),
+                getString(R.string.b_main_chip_week), getString(R.string.b_main_chip_month)};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView chip = new TextView(this);
+            chip.setText(labels[i]);
+            chip.setTextSize(11.5f);
+            chip.setPadding(dp(10), dp(4), dp(10), dp(4));
+            android.widget.LinearLayout.LayoutParams clp =
+                    new android.widget.LinearLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) clp.leftMargin = dp(6);
+            chip.setLayoutParams(clp);
+            chip.setOnClickListener(v -> {
+                histDate = idx;
+                styleDateChips();
+                refreshHistory();
+            });
+            dateChips[i] = chip;
+            row.addView(chip);
+        }
+        styleDateChips();
+        TextView spacer = new TextView(this);
+        spacer.setLayoutParams(new android.widget.LinearLayout.LayoutParams(0, 1, 1f));
+        row.addView(spacer);
+        TextView ex = new TextView(this);
+        ex.setText(getString(R.string.b_main_export_chip));
+        ex.setTextSize(11.5f);
+        ex.setTextColor(0xFF9FC2FF);
+        ex.setPadding(dp(8), dp(4), dp(8), dp(4));
+        ex.setOnClickListener(v -> exportHistory());
+        row.addView(ex);
+        return row;
+    }
+
+    private void styleDateChips() {
+        for (int i = 0; i < dateChips.length; i++) {
+            if (dateChips[i] == null) continue;
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(999));
+            if (i == histDate) {
+                g.setColor(0x552563EB);
+                g.setStroke(dp(1), 0xFF2563EB);
+                dateChips[i].setTextColor(0xFFBFD3FF);
+            } else {
+                g.setColor(0x22071022);
+                g.setStroke(dp(1), 0x2F96B4FF);
+                dateChips[i].setTextColor(0xFF8FA3BF);
+            }
+            dateChips[i].setBackground(g);
+        }
+    }
+
+    /** v5.0: dumps the history log (with dates + links) into a text file in
+     *  Downloads/VideoSaver — shareable/back-up-able without any SAF dance. */
+    private void exportHistory() {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(sp.getString("history", "[]"));
+            if (arr.length() == 0) {
+                toast(getString(R.string.b_main_export_empty));
+                return;
+            }
+            java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm", java.util.Locale.getDefault());
+            StringBuilder sb = new StringBuilder();
+            sb.append(getString(R.string.b_main_export_file_title, arr.length())).append("\n");
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject e = arr.optJSONObject(i);
+                if (e == null) continue;
+                sb.append(df.format(new java.util.Date(e.optLong("ts"))))
+                        .append(" | ").append(e.optString("plat", "")).append(" | ")
+                        .append(e.optString("msg", ""));
+                String u = e.optString("url", "");
+                if (u.startsWith("http")) sb.append(" | ").append(u);
+                sb.append("\n");
+            }
+            byte[] data = sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            String name = "boooo_history_"
+                    + new java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US)
+                            .format(new java.util.Date()) + ".txt";
+            Uri saved = null;
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/VideoSaver");
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                Uri uri = getContentResolver().insert(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri != null) {
+                    java.io.OutputStream os = getContentResolver().openOutputStream(uri);
+                    os.write(data);
+                    os.close();
+                    cv.clear();
+                    cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                    getContentResolver().update(uri, cv, null, null);
+                    saved = uri;
+                }
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS), "VideoSaver");
+                if (!dir.exists()) dir.mkdirs();
+                File f = new File(dir, name);
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(f);
+                fo.write(data);
+                fo.close();
+                saved = Uri.fromFile(f);
+            }
+            toast(saved != null ? getString(R.string.b_main_export_done)
+                    : getString(R.string.b_main_export_failed));
+        } catch (Exception ex) {
+            toast(getString(R.string.b_main_export_failed));
+        }
+    }
 
     private void refreshHistory() {
         try {
@@ -376,12 +515,17 @@ public class MainActivity extends Activity {
             java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
                     "HH:mm dd/MM", java.util.Locale.getDefault());
             String f = histFilter.toLowerCase();
+            // v5.0 date-range cutoff combined with the text filter
+            long cutoff = histDate == 0 ? 0
+                    : System.currentTimeMillis()
+                            - (histDate == 1 ? 1 : histDate == 2 ? 7 : 30) * 86_400_000L;
             for (int i = 0; i < arr.length(); i++) {
                 final org.json.JSONObject e = arr.optJSONObject(i);
                 if (e == null) continue;
                 String hay = (e.optString("msg", "") + " " + e.optString("url", "")
                         + " " + e.optString("plat", "")).toLowerCase();
                 if (f.length() > 0 && !hay.contains(f)) continue;
+                if (e.optLong("ts", 0) < cutoff) continue;
                 shown++;
                 final Uri target = Uri.parse(e.optString("uri", ""));
                 boolean openable = target.toString().startsWith("content")
@@ -419,7 +563,7 @@ public class MainActivity extends Activity {
                                     | Intent.FLAG_ACTIVITY_NEW_TASK);
                             startActivity(open);
                         } catch (Exception ex) {
-                            toast("تعذر فتح الملف");
+                            toast(getString(R.string.b_main_open_failed));
                         }
                     });
                     main.setOnLongClickListener(v -> {
@@ -428,9 +572,9 @@ public class MainActivity extends Activity {
                             share.setType(guessMime(target.toString()));
                             share.putExtra(Intent.EXTRA_STREAM, target);
                             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            startActivity(Intent.createChooser(share, "مشاركة الملف"));
+                            startActivity(Intent.createChooser(share, getString(R.string.b_main_share_file)));
                         } catch (Exception ex) {
-                            toast("تعذر فتح المشاركة");
+                            toast(getString(R.string.b_main_share_open_failed));
                         }
                         return true;
                     });
@@ -455,7 +599,7 @@ public class MainActivity extends Activity {
                                 .putExtra(DownloadService.EXTRA_URL, srcUrl);
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(di);
                         else startService(di);
-                        toast("بدأ تحميل جديد من نفس الرابط");
+                        toast(getString(R.string.b_main_redownload_started));
                     });
                     row.addView(redl);
                 }
@@ -473,7 +617,7 @@ public class MainActivity extends Activity {
                 del.setPadding(dp(6), dp(4), dp(6), dp(4));
                 del.setOnClickListener(v -> {
                     deleteHistory(e.optLong("ts", 0));
-                    toast("اتمسحت من السجل");
+                    toast(getString(R.string.b_main_hist_entry_deleted));
                 });
                 row.addView(del);
                 llHistory.addView(row);
@@ -522,13 +666,13 @@ public class MainActivity extends Activity {
         sp.edit().putString("history", "[]").apply();
         histFilter = "";
         refreshHistory();
-        toast("السجل اتمسح — الملفات نفسها لسه على الجهاز");
+        toast(getString(R.string.b_main_hist_cleared));
     }
 
     /** v3.5: 🔎 filters history rows by any word in the message or link. */
     private void searchHistory() {
         android.widget.EditText in = new android.widget.EditText(this);
-        in.setHint("اكتب كلمة — مثلاً تيك توك أو mp3");
+        in.setHint(getString(R.string.b_main_search_hint));
         in.setTextColor(0xFFDCE7F5);
         in.setHintTextColor(0xFF5A6B85);
         in.setText(histFilter);
@@ -538,15 +682,16 @@ public class MainActivity extends Activity {
         box.setPadding(dp(18), dp(8), dp(18), dp(4));
         box.addView(in);
         new android.app.AlertDialog.Builder(this)
-                .setTitle("بحث في السجل")
+                .setTitle(getString(R.string.b_main_search_title))
                 .setView(box)
-                .setPositiveButton("فلتر", (d, w) -> {
+                .setPositiveButton(getString(R.string.b_main_search_ok), (d, w) -> {
                     histFilter = in.getText().toString().trim();
                     refreshHistory();
                     toast(histFilter.length() == 0
-                            ? "عرض كل العناصر" : "فلتر: " + histFilter);
+                            ? getString(R.string.b_main_filter_all)
+                            : getString(R.string.b_main_filter_applied, histFilter));
                 })
-                .setNegativeButton("إلغاء", null)
+                .setNegativeButton(getString(R.string.b_main_cancel), null)
                 .show();
     }
 
@@ -572,12 +717,12 @@ public class MainActivity extends Activity {
                 String clean = LinkDetector.cleanUrl(t.toString().trim());
                 et.setText(clean);
                 et.setSelection(et.getText().length());
-                toast("تم لصق الرابط ✓");
+                toast(getString(R.string.b_main_paste_done));
                 if (start) startFromMain();
                 return;
             }
         }
-        toast("الحافظة فاضية");
+        toast(getString(R.string.b_main_clipboard_empty));
     }
 
     @Override
@@ -595,7 +740,7 @@ public class MainActivity extends Activity {
     private void startFromMain() {
         String raw = etLink.getText().toString().trim();
         if (raw.length() == 0) {
-            toast("الصق الرابط الأول");
+            toast(getString(R.string.b_main_paste_first));
             return;
         }
         // v3.4 batch mode: every link inside the pasted text gets queued
@@ -611,13 +756,14 @@ public class MainActivity extends Activity {
             started++;
         }
         if (started == 0) {
-            toast("مدعوم حاليًا: " + LinkDetector.supportedList());
+            toast(getString(R.string.b_main_supported_list, LinkDetector.supportedList()));
             return;
         }
         tvStatus.setText(started == 1
-                ? "بدأ التحميل من " + LinkDetector.platformName(LinkDetector.detect(urls.get(0))) + "…"
-                : started + " روابط دخلت الطابور ✓ هتتنزل ورا بعض");
-        if (unsupported > 0) toast(unsupported + " رابط من منصة غير مدعومة اتتجاهل");
+                ? getString(R.string.b_main_dl_started_from,
+                        LinkDetector.platformName(LinkDetector.detect(urls.get(0))))
+                : getString(R.string.b_main_batch_queued, started));
+        if (unsupported > 0) toast(getString(R.string.b_main_unsupported_skipped, unsupported));
         etLink.setText("");
         tvPlatHint.setVisibility(View.GONE);
     }
@@ -626,16 +772,16 @@ public class MainActivity extends Activity {
     private void startAudioFromMain() {
         String raw = etLink.getText().toString().trim();
         if (raw.length() == 0) {
-            toast("الصق الرابط الأول");
+            toast(getString(R.string.b_main_paste_first));
             return;
         }
         String url = LinkDetector.cleanUrl(raw);
         LinkDetector.Platform p = LinkDetector.detect(url);
         if (p == LinkDetector.Platform.UNKNOWN) {
-            toast("مدعوم حاليًا: " + LinkDetector.supportedList());
+            toast(getString(R.string.b_main_supported_list, LinkDetector.supportedList()));
             return;
         }
-        tvStatus.setText("جاري استخراج الصوت من " + LinkDetector.platformName(p) + "…");
+        tvStatus.setText(getString(R.string.b_main_audio_extracting, LinkDetector.platformName(p)));
         Intent i = new Intent(this, DownloadService.class)
                 .putExtra(DownloadService.EXTRA_URL, url)
                 .putExtra(DownloadService.EXTRA_AUDIO, 1);
@@ -647,14 +793,14 @@ public class MainActivity extends Activity {
 
     private void enableBubble() {
         if (!Settings.canDrawOverlays(this)) {
-            toast("فعّل صلاحية العرض فوق التطبيقات ثم ارجع واضغط تاني");
+            toast(getString(R.string.b_main_overlay_perm_needed));
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
         } else {
             Intent i = new Intent(this, OverlayService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
             else startService(i);
-            toast("الزر العائم ظهر فوق الشاشة");
+            toast(getString(R.string.b_main_bubble_shown));
         }
     }
 
