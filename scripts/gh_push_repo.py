@@ -30,15 +30,18 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 21, "3.8"
-CHANGELOG = ("جلسة متصفحك بتنفع: سجّل دخولك لأي منصة جوه متصفح Boooo والمنشورات الخاصة "
-             "تشتغل تلقائيًا في التحميل. مكتبة «ملفاتي» تعرض كل اللي نزلته حتى لو السجل "
-             "اتمسح (فلاترة بالنوع + مشاركة + مسح). الطابور بيتحفظ لو النظام قفل الخدمة، "
-             "تسريب نافذة الزر العائم اتحل، إعادة الضبط بقت بتسيب سجلك وملفاتك، وأي عطل "
-             "بيتبنا محليًا ويطلع في تقرير التشخيص.")
+VERSION_CODE, VERSION_NAME = 22, "4.0"
+CHANGELOG = ("إعادة تصميم كاملة — Aurora Orbit: واجهة جديدة كليًا. الرئيسية بقت حلقة أوامر "
+             "مدارية: زر لصق مركزي كبير محاط بشارات المنصات، وشريط Dock عائم سفلي (ملفاتي • "
+             "متصفح • لصق فوري • إعدادات • المصمم). الإعدادات اتفصلت لأقسام أكورديون مرقّمة "
+             "مع بحث فوري بدل قايمة الكروت الطويلة. لوحة الزر العائم بقت Sheet زجاجي بمصغرة "
+             "حية وجودات. ألوان هوية جديدة Deep Midnight Navy + Aurora، وإصلاح شارة الإصدار "
+             "— المحرك وكل الوظائف زي ما هي بالظبط.")
+PUBLISHED_AT = "2026-12-23"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
-                  "test_update_protocol.py", "gh_upload_updates.py"]
+                  "test_update_protocol.py", "gh_upload_updates.py",
+                  "check_contracts.py", "aurora_gen_drawables.py"]
 
 INDEX_TMPL = """<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -124,7 +127,7 @@ README = """# Boooo 🫧
 ├── index.html           ← صفحة التحميل اليدوي
 ├── source/              ← الكود المصدري الكامل (Java، بدون Gradle)
 │   ├── AndroidManifest.xml
-│   ├── java/zs/videosaver/   (13 ملفًا: المحرك، الخدمات، الواجهات، مكتبة الملفات)
+│   ├── java/zs/videosaver/   (16 ملفًا: المحرك، الخدمات، الواجهات، مكتبة الملفات)
 │   └── res/                  (واجهات، ألوان، نصوص عربية/إنجليزية، أيقونات)
 └── scripts/             ← سكربتات البناء والأدوات (بدون أي أسرار)
 ```
@@ -221,7 +224,7 @@ def main():
         "sha256": digest,
         "size": len(data),
         "changelog": CHANGELOG,
-        "publishedAt": "2026-12-22",
+        "publishedAt": PUBLISHED_AT,
     }
     dist = DIST
     dist.mkdir(parents=True, exist_ok=True)
@@ -229,7 +232,7 @@ def main():
     (dist / "update.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
                                       encoding="utf-8")
     (dist / "index.html").write_text(INDEX_TMPL.format(
-        vname=VERSION_NAME, vcode=VERSION_CODE, date="2026-12-22", mb=mb), encoding="utf-8")
+        vname=VERSION_NAME, vcode=VERSION_CODE, date=PUBLISHED_AT, mb=mb), encoding="utf-8")
 
     # readme at project root for the script to push
     (ROOT / "apps" / "boooo-updates" / "README_repo.md").write_text(README, encoding="utf-8")
