@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- i18n batch B: strings extracted from MainActivity / LibraryActivity / DesignerActivity /
+     BrowserActivity / activity_main.xml / activity_browser.xml. Arabic values are copied
+     character-for-character from the original code. -->
+<resources>
+
+    <!-- ===== MainActivity (b_main_) ===== -->
+    <string name="b_main_state_done">تم: %1$s</string>
+    <string name="b_main_state_fail">فشل: %1$s</string>
+    <string name="b_main_no_link_copy">مفيش رابط صالح للنسخ</string>
+    <string name="b_main_clean_copied">الرابط النظيف اتنسخ ✓</string>
+    <string name="b_main_share_text">Boooo — بوووو: نزّل فيديوهات %1$s بزر عائم فوق الشاشة — تصميم وتطوير محمود صوان</string>
+    <string name="b_main_share_app">مشاركة التطبيق</string>
+    <string name="b_main_platform_badge">المنصة: %1$s %2$s — مدعوم ✓</string>
+    <string name="b_main_bubble_hidden">تم إخفاء الزر</string>
+    <string name="b_main_bubble_not_running">الزر مش شغال أصلاً</string>
+    <string name="b_main_clipboard_found">لقيت رابط في الحافظة — اضغط تنزيل ✓</string>
+    <string name="b_main_hist_hidden">السجل مخفي</string>
+    <string name="b_main_no_saved_files">لسه مفيش ملفات محفوظة</string>
+    <string name="b_main_open_failed">تعذر فتح الملف</string>
+    <string name="b_main_chip_all">الكل</string>
+    <string name="b_main_chip_today">اليوم</string>
+    <string name="b_main_chip_week">أسبوع</string>
+    <string name="b_main_chip_month">شهر</string>
+    <string name="b_main_export_chip">📤 تصدير</string>
+    <string name="b_main_export_empty">السجل فاضي — مفيش حاجة للتصدير</string>
+    <string name="b_main_export_file_title">Boooo — سجل التحميلات (%1$d)</string>
+    <string name="b_main_export_done">السجل اتصدر في Download/VideoSaver ✓</string>
+    <string name="b_main_export_failed">تعذر التصدير</string>
+    <string name="b_main_share_file">مشاركة الملف</string>
+    <string name="b_main_share_open_failed">تعذر فتح المشاركة</string>
+    <string name="b_main_redownload_started">بدأ تحميل جديد من نفس الرابط</string>
+    <string name="b_main_hist_entry_deleted">اتمسحت من السجل</string>
+    <string name="b_main_hist_cleared">السجل اتمسح — الملفات نفسها لسه على الجهاز</string>
+    <string name="b_main_search_hint">اكتب كلمة — مثلاً تيك توك أو mp3</string>
+    <string name="b_main_search_title">بحث في السجل</string>
+    <string name="b_main_search_ok">فلتر</string>
+    <string name="b_main_filter_all">عرض كل العناصر</string>
+    <string name="b_main_filter_applied">فلتر: %1$s</string>
+    <string name="b_main_cancel">إلغاء</string>
+    <string name="b_main_paste_done">تم لصق الرابط ✓</string>
+    <string name="b_main_clipboard_empty">الحافظة فاضية</string>
+    <string name="b_main_paste_first">الصق الرابط الأول</string>
+    <string name="b_main_supported_list">مدعوم حاليًا: %1$s</string>
+    <string name="b_main_dl_started_from">بدأ التحميل من %1$s…</string>
+    <string name="b_main_batch_queued">%1$d روابط دخلت الطابور ✓ هتتنزل ورا بعض</string>
+    <string name="b_main_unsupported_skipped">%1$d رابط من منصة غير مدعومة اتتجاهل</string>
+    <string name="b_main_audio_extracting">جاري استخراج الصوت من %1$s…</string>
+    <string name="b_main_overlay_perm_needed">فعّل صلاحية العرض فوق التطبيقات ثم ارجع واضغط تاني</string>
+    <string name="b_main_bubble_shown">الزر العائم ظهر فوق الشاشة</string>
+
+    <!-- ===== LibraryActivity (b_lib_) — b_main_chip_all / b_main_cancel /
+         b_main_share_file / b_main_share_open_failed are reused here ===== -->
+    <string name="b_lib_back">↩ رجوع</string>
+    <string name="b_lib_title">📁 ملفاتي</string>
+    <string name="b_lib_chip_video">🎬 فيديو</string>
+    <string name="b_lib_chip_images">🖼 صور</string>
+    <string name="b_lib_chip_audio">🎵 صوت</string>
+    <string name="b_lib_no_name">(بدون اسم)</string>
+    <string name="b_lib_count_summary">%1$d ملف — الحجم الكلي %2$s</string>
+    <string name="b_lib_empty_saf">لسه مفيش ملفات في الفلتر ده\nكل حاجة بتنزّلها من Boooo (ومن مجلدك المختار) هتظهر هنا تلقائيًا</string>
+    <string name="b_lib_empty">لسه مفيش ملفات في الفلتر ده\nكل حاجة بتنزّلها من Boooo هتظهر هنا تلقائيًا</string>
+    <string name="b_lib_saf_note">" • مجلدك المختار"</string>
+    <string name="b_lib_no_app">مفيش تطبيق يشغل النوع ده</string>
+    <string name="b_lib_delete_title">مسح الملف؟</string>
+    <string name="b_lib_delete_msg">%1$s\n\nهيتمسح من الجهاز نهائيًا — مش بس من القايمة</string>
+    <string name="b_lib_delete_ok">امسح</string>
+    <string name="b_lib_deleted">الملف اتمسح من الجهاز</string>
+    <string name="b_lib_delete_failed">تعذر المسح — نظامك مانع حذف الملف ده</string>
+
+    <!-- ===== DesignerActivity (b_des_) ===== -->
+    <string name="b_des_name">محمود صوان</string>
+    <string name="b_des_role">المصمم والمطور — Boooo</string>
+    <string name="b_des_badge">تصميم Aurora Bento — إصدار v3.0</string>
+    <string name="b_des_call_hint">اضغط للاتصال المباشر</string>
+    <string name="b_des_call_failed">تعذر فتح الاتصال</string>
+    <string name="b_des_whatsapp_title">واتساب +201091232230</string>
+    <string name="b_des_whatsapp_hint">مراسلة فورية</string>
+    <string name="b_des_whatsapp_failed">تعذر فتح واتساب</string>
+    <string name="b_des_footer1">كل تفاصيل واجهة Boooo — من الألوان إلى التأثيرات —</string>
+    <string name="b_des_footer2">مصممة وتنفيذها يدويًا بواسطة محمود صوان</string>
+    <string name="b_des_copyright">Boooo © محمود صوان</string>
+
+    <!-- ===== BrowserActivity (b_brw_) — b_brw_dl_page is reused in activity_browser.xml ===== -->
+    <string name="b_brw_no_page">مفيش صفحة مفتوحة</string>
+    <string name="b_brw_no_app_for_link">مفيش تطبيق يفتح الرابط ده</string>
+    <string name="b_brw_tile_tiktok">تيك توك</string>
+    <string name="b_brw_tile_twitter">تويتر / X</string>
+    <string name="b_brw_tile_instagram">انستجرام</string>
+    <string name="b_brw_tile_facebook">فيسبوك</string>
+    <string name="b_brw_tile_vimeo">فيميو</string>
+    <string name="b_brw_tile_pinterest">بينترست</string>
+    <string name="b_brw_start_title">متصفح Boooo</string>
+    <string name="b_brw_start_sub">تفرج وانت بتصفح، ولما توصل للفيديو اضغط&lt;br&gt;«نزّل من الصفحة دي» تحت</string>
+    <string name="b_brw_start_hint">الزر الأخضر إلّا ما توصل لفيديو على منصة مدعومة:&lt;br&gt;تيك توك • تويتر/X • انستجرام • فيسبوك • فيميو • بينترست&lt;br&gt;&lt;br&gt;🔑 سجّل دخولك لأي منصة هنا — جلسة الدخول هتستخدم تلقائيًا&lt;br&gt;في التحميلات، والمنشورات الخاصة هتبقى قابلة للتنزيل</string>
+    <string name="b_brw_enter_url">اكتب عنوان الأول</string>
+    <string name="b_brw_invalid_url">عنوان غير صالح</string>
+    <string name="b_brw_dl_page_plat">نزّل من الصفحة دي ⬇ (%1$s)</string>
+    <string name="b_brw_dl_page">نزّل من الصفحة دي ⬇</string>
+    <string name="b_brw_open_video_first">افتح فيديو من المنصات الأول</string>
+    <string name="b_brw_not_supported">الصفحة دي مش من منصة مدعومة — %1$s</string>
+    <string name="b_brw_sent_to_app">اتبعث للتطبيق — التحميل هيبدأ تلقائيًا ✓</string>
+
+    <!-- ===== layouts (b_lay_) — from activity_main.xml + activity_browser.xml ===== -->
+    <string name="b_lay_headline">وين ننزل\nالنهاردة؟</string>
+    <string name="b_lay_tagline">الصق أي رابط — المحرك يتولى الباقي</string>
+    <string name="b_lay_ready_paste">جاهز للصق</string>
+    <string name="b_lay_smart_paste">لصق ذكي</string>
+    <string name="b_lay_audio_btn">الصوت 🎧</string>
+    <string name="b_lay_activity_title">النشاط الحي</string>
+    <string name="b_lay_stat_dl">تحميل 📥</string>
+    <string name="b_lay_stat_mb">بيانات محفوظة 💾</string>
+    <string name="b_lay_open_last">آخر ملف 📂</string>
+    <string name="b_lay_copy">نسخ 🧷</string>
+    <string name="b_lay_trips_title">آخر الرحلات</string>
+    <string name="b_lay_hist_btn">السجل 👁</string>
+    <string name="b_lay_hist_title">آخر التحميلات</string>
+    <string name="b_lay_clear_btn">مسح 🗑</string>
+    <string name="b_lay_share_btn">شارك التطبيق 🚀 — نزّل فيديوهات 10 منصات بزر عائم</string>
+    <string name="b_lay_nav_files">ملفاتي</string>
+    <string name="b_lay_nav_browser">متصفح</string>
+    <string name="b_lay_nav_settings">الإعدادات</string>
+    <string name="b_lay_nav_designer">المصمم</string>
+    <string name="b_lay_url_hint">اكتب عنوان الموقع أو ابحث…</string>
+    <string name="b_lay_go_btn">اذهب ↵</string>
+    <string name="b_lay_open_external">فتح خارجي 🔗</string>
+
+</resources>
