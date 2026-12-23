@@ -98,6 +98,19 @@ public class MainActivity extends Activity {
 
         btnPaste.setOnClickListener(v -> pasteInto(etLink, false));
 
+        // Aurora Orbit: the command core (inside the rings) and the dock core
+        // reuse the exact same smart-paste flow as btnPaste — one action, three doors
+        View orbitCore = findViewById(R.id.btnCore);
+        orbitCore.setOnClickListener(v -> pasteInto(etLink, false));
+        View dockCore = findViewById(R.id.btnDockCore);
+        dockCore.setOnClickListener(v -> pasteInto(etLink, false));
+        pressFX(orbitCore);
+        pressFX(dockCore);
+        // one-time soft entrance for the command zone (no looping animations)
+        View orbitZone = findViewById(R.id.orbitZone);
+        orbitZone.setAlpha(0f);
+        orbitZone.animate().alpha(1f).setDuration(320).setStartDelay(60).start();
+
         // v3.0 tools bento
         findViewById(R.id.btnCopy).setOnClickListener(v -> {
             String u = LinkDetector.cleanUrl(etLink.getText().toString().trim());
@@ -195,6 +208,12 @@ public class MainActivity extends Activity {
             }
         }
 
+        // the version badge reads the real installed version (was stale static text)
+        TextView tvVer = findViewById(R.id.tvVer);
+        try {
+            tvVer.setText("v" + UpdateChecker.installedVersionName(this) + " • Aurora Orbit");
+        } catch (Exception ignored) {}
+
         requestNeededPermissions();
         IntentFilter f = new IntentFilter(DownloadService.ACTION_STATE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(stateRx, f, Context.RECEIVER_NOT_EXPORTED);
@@ -215,14 +234,13 @@ public class MainActivity extends Activity {
         refreshStats();
     }
 
-    /** Theme color from settings tints the hero actions (v3.0 accents). */
+    /** Theme color from settings tints the bubble CTA (v3.0 accents) — the
+     * download CTA keeps its fixed Aurora gradient in the Orbit redesign. */
     private void applyTheme() {
         int theme = sp.getInt("theme", 0);
         theme = Math.max(0, Math.min(SettingsActivity.THEME_COLORS.length - 1, theme));
         int color = SettingsActivity.THEME_COLORS[theme];
         android.content.res.ColorStateList tint = android.content.res.ColorStateList.valueOf(color);
-        View dl = findViewById(R.id.btnDownload);
-        if (dl != null) dl.setBackgroundTintList(tint);
         View bb = findViewById(R.id.btnBubble);
         if (bb != null) bb.setBackgroundTintList(tint);
     }
@@ -372,8 +390,8 @@ public class MainActivity extends Activity {
                 android.widget.LinearLayout row = new android.widget.LinearLayout(this);
                 row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
                 row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                row.setBackgroundResource(R.drawable.bg_glass);
-                row.setPadding(dp(10), dp(8), dp(6), dp(8));
+                row.setBackgroundResource(R.drawable.bg_glass_v4);
+                row.setPadding(dp(12), dp(10), dp(8), dp(10));
                 android.widget.LinearLayout.LayoutParams rlp =
                         new android.widget.LinearLayout.LayoutParams(
                                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -384,8 +402,8 @@ public class MainActivity extends Activity {
                 TextView main = new TextView(this);
                 main.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                         0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                main.setTextSize(12);
-                main.setTextColor(0xFF8FA3BF);
+                main.setTextSize(12.5f);
+                main.setTextColor(0xFFDCE7F5);
                 String line = platEmoji(e.optString("plat", "")) + " "
                         + df.format(new java.util.Date(e.optLong("ts")))
                         + " — " + e.optString("msg", "");
