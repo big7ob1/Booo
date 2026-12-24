@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v5.1: the pinned bottom dock, shared by every screen (same ids as the
+     home dock so Neon.dock() wires it identically). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/dockRoot"
+    android:layout_width="match_parent"
+    android:layout_height="62dp"
+    android:background="@drawable/bg_dock"
+    android:layoutDirection="rtl"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp">
+
+    <LinearLayout
+        android:id="@+id/btnLibrary"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:clickable="true" android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="17dp" android:layout_height="17dp"
+            android:contentDescription="@string/b_lay_nav_files"
+            android:src="@drawable/ic_folder_v4"/>
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="@string/b_lay_nav_files"
+            android:textColor="#8FE8C2" android:textSize="8.5sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/btnBrowser"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:clickable="true" android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="17dp" android:layout_height="17dp"
+            android:contentDescription="@string/b_lay_nav_browser"
+            android:src="@drawable/ic_globe_v4"/>
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="@string/b_lay_nav_browser"
+            android:textColor="#9FC2FF" android:textSize="8.5sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/btnDockCore"
+        android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_marginTop="-18dp"
+        android:clickable="true" android:focusable="true">
+
+        <View
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@drawable/bg_dock_core"/>
+
+        <ImageView
+            android:layout_width="20dp" android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:contentDescription="@string/paste"
+            android:src="@drawable/ic_clipboard_v4"/>
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/btnSettings"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:clickable="true" android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="17dp" android:layout_height="17dp"
+            android:contentDescription="@string/b_lay_nav_settings"
+            android:src="@drawable/ic_gear_v4"/>
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="@string/b_lay_nav_settings"
+            android:textColor="#A6B8FF" android:textSize="8.5sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/btnDesigner"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:clickable="true" android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="17dp" android:layout_height="17dp"
+            android:contentDescription="@string/b_lay_nav_designer"
+            android:src="@drawable/ic_person_v4"/>
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="@string/b_lay_nav_designer"
+            android:textColor="#DCE7F5" android:textSize="8.5sp" android:textStyle="bold"/>
+    </LinearLayout>
+</LinearLayout>
