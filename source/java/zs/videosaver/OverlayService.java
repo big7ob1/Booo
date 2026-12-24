@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Point;
 import android.os.Build;
@@ -23,6 +24,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.ViewGroup;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -194,33 +196,67 @@ public class OverlayService extends Service {
         bubble.setScaleY(bubbleScale);
     }
 
-    /** Long-press bubble menu: settings / hide / open the app. */
+    /** Long-press bubble menu — v5.1: neon HUD chips that cascade in. */
     private void showQuickMenu() {
         if (menuView != null) { dismissQuickMenu(); return; }
-        LinearLayout m = new LinearLayout(this);
-        m.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(0xFF111827);
-        g.setCornerRadius(dp(14));
-        m.setBackground(g);
-        m.setPadding(dp(6), dp(6), dp(6), dp(6));
+        NeonCard m = new NeonCard(this);
+        m.setBrackets(true);
+        m.setBodyFill(0xEE0B1326);
+        m.setPadding(dp(10), dp(10), dp(10), dp(10));
         m.setElevation(dp(8));
-        String[] labels = {getString(R.string.c_ovl_menu_settings), getString(R.string.c_ovl_menu_hide),
-                getString(R.string.c_ovl_menu_open)};
-        for (int i = 0; i < labels.length; i++) {
-            TextView item = new TextView(this);
-            item.setText(labels[i]);
-            item.setTextColor(0xFFDCE7F5);
-            item.setTextSize(14);
-            item.setPadding(dp(18), dp(12), dp(18), dp(12));
+        TextView head = new TextView(this);
+        head.setText(getString(R.string.d_ny_menu_title));
+        head.setTextColor(Neon.CYAN);
+        head.setTextSize(10);
+        head.setTypeface(Typeface.MONOSPACE);
+        head.setLetterSpacing(0.2f);
+        head.setPadding(dp(6), dp(2), dp(6), dp(8));
+        m.addView(head);
+        String[][] items = {
+                {"⚙", getString(R.string.c_ovl_menu_settings)},
+                {"📁", getString(R.string.b_lib_title)},
+                {"👁", getString(R.string.c_ovl_menu_hide)},
+                {"🚀", getString(R.string.c_ovl_menu_open)}};
+        for (int i = 0; i < items.length; i++) {
             final int idx = i;
-            item.setOnClickListener(v -> {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(Neon.panel(this, 0xFF0E1830, 0x26223258, 12));
+            row.setPadding(dp(14), dp(11), dp(14), dp(11));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rlp.topMargin = dp(6);
+            row.setLayoutParams(rlp);
+            TextView ic = new TextView(this);
+            ic.setText(items[i][0]);
+            ic.setTextSize(15);
+            row.addView(ic);
+            TextView label = new TextView(this);
+            label.setText(items[i][1]);
+            label.setTextColor(0xFFDCE7F5);
+            label.setTextSize(13.5f);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            llp.leftMargin = dp(10);
+            label.setLayoutParams(llp);
+            row.addView(label);
+            TextView arrow = new TextView(this);
+            arrow.setText("‹");
+            arrow.setTextColor(Neon.DIM);
+            arrow.setTextSize(15);
+            row.addView(arrow);
+            row.setOnClickListener(v -> {
                 dismissQuickMenu();
                 if (idx == 0) {
                     Intent s = new Intent(this, SettingsActivity.class);
                     s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(s);
                 } else if (idx == 1) {
+                    Intent l = new Intent(this, LibraryActivity.class);
+                    l.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(l);
+                } else if (idx == 2) {
                     hideEverything();
                 } else {
                     Intent a = new Intent(this, MainActivity.class);
@@ -229,16 +265,24 @@ public class OverlayService extends Service {
                     collapsePanel();
                 }
             });
-            m.addView(item);
+            Neon.press(row);
+            m.addView(row);
+            // cascade: each chip pops in slightly after the previous one
+            row.setAlpha(0f);
+            row.setScaleX(0.92f);
+            row.animate().alpha(1f).scaleX(1f).setStartDelay(40 + i * 45L)
+                    .setDuration(180)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f))
+                    .start();
         }
         WindowManager.LayoutParams mp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                dp(210), WindowManager.LayoutParams.WRAP_CONTENT,
                 overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         mp.gravity = Gravity.TOP | Gravity.START;
-        mp.x = Math.max(0, params.x - dp(40));
-        mp.y = Math.min(screenH - dp(180), params.y + dp(64));
+        mp.x = Math.max(0, params.x - dp(150));
+        mp.y = Math.min(screenH - dp(260), params.y + dp(64));
         try {
             wm.addView(m, mp);
             menuView = m;
@@ -384,6 +428,7 @@ public class OverlayService extends Service {
 
     private View panel;
     private WindowManager.LayoutParams panelParams;
+    private CyberBar probeBar;
 
     private void expandPanel() {
         if (panelOpen) return;
@@ -398,6 +443,21 @@ public class OverlayService extends Service {
         panelParams.gravity = Gravity.TOP | Gravity.START;
         panelParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE;
         applyPanelTheme();
+        // v5.1: scan strip along the top edge + live probe loader line
+        try {
+            LinearLayout pc = (LinearLayout) panel;
+            Scanlines strip = new Scanlines(this);
+            strip.setSweep(true);
+            strip.setAlpha(0.65f);
+            pc.addView(strip, 0, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+            probeBar = new CyberBar(this);
+            probeBar.setVisibility(View.GONE);
+            View metaAnchor = panel.findViewById(R.id.tvMeta);
+            int at = metaAnchor == null ? pc.getChildCount() : pc.indexOfChild(metaAnchor) + 1;
+            pc.addView(probeBar, at, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+        } catch (Exception ignored) {}
         final EditText et = panel.findViewById(R.id.etLink);
         panel.findViewById(R.id.btnStart).setOnClickListener(v -> {
             // quality picked in the probe → download it directly; otherwise full flow
@@ -586,6 +646,7 @@ public class OverlayService extends Service {
                 final boolean ig = LinkDetector.detect(url) == LinkDetector.Platform.INSTAGRAM;
                 h.post(() -> {
                     if (panel == null || gen != probeGen) return;
+                    if (probeBar != null) probeBar.setVisibility(View.GONE);
                     TextView mm = panel.findViewById(R.id.tvMeta);
                     if (mm != null) {
                         mm.setVisibility(View.VISIBLE);
@@ -608,6 +669,10 @@ public class OverlayService extends Service {
         if (iv != null) { iv.setVisibility(View.GONE); iv.setImageDrawable(null); }
         HorizontalScrollView hs = panel.findViewById(R.id.hsQualities);
         if (hs != null) hs.setVisibility(View.GONE);
+        if (probeBar != null) {
+            probeBar.setIndeterminate(waiting);
+            probeBar.setVisibility(waiting ? View.VISIBLE : View.GONE);
+        }
         TextView mm = panel.findViewById(R.id.tvMeta);
         if (mm != null) {
             if (waiting) {
@@ -647,6 +712,7 @@ public class OverlayService extends Service {
                            String ref, String kind, String audioUrl) {
         if (panel == null || gen != probeGen) return;
         stopDots();
+        if (probeBar != null) probeBar.setVisibility(View.GONE);
         selectedUrl = list.get(0).url;
         selectedRef = ref;
         TextView meta = panel.findViewById(R.id.tvMeta);
@@ -688,8 +754,9 @@ public class OverlayService extends Service {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 lp.setMargins(0, 0, dp(8), 0);
-                b.setLayoutParams(lp);
-                b.setOnClickListener(vv -> {
+                    b.setLayoutParams(lp);
+                    Neon.press(b);
+                    b.setOnClickListener(vv -> {
                     selectedUrl = v.url;
                     selectedRef = ref;
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(qKey, fVi).apply();
