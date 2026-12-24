@@ -13,7 +13,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -33,8 +32,9 @@ public class BrowserActivity extends Activity {
 
     private WebView wv;
     private EditText urlInput;
-    private ProgressBar pb;
+    private CyberBar pb;
     private Button btnDownloadPage;
+    private boolean lastSupported = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,6 +114,21 @@ public class BrowserActivity extends Activity {
             if (wv.canGoForward()) wv.goForward();
         });
         findViewById(R.id.btnReload).setOnClickListener(v -> wv.reload());
+        // v5.1: press FX on the main actions + gesture-nav insets on the dock
+        Neon.press(btnDownloadPage);
+        Neon.press(findViewById(R.id.btnGo));
+        View dock = findViewById(R.id.brwDock);
+        if (dock != null) {
+            final int basePad = dock.getPaddingBottom();
+            dock.setOnApplyWindowInsetsListener((v, insets) -> {
+                try {
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    if (bottom > 0) v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                            v.getPaddingRight(), basePad + bottom);
+                } catch (Exception ignored) {}
+                return insets;
+            });
+        }
         findViewById(R.id.btnExternal).setOnClickListener(v -> {
             String cur = wv.getUrl();
             if (cur == null) { toast(getString(R.string.b_brw_no_page)); return; }
@@ -207,7 +222,10 @@ public class BrowserActivity extends Activity {
                 return;
             }
         }
+        // v5.1: comet mode while the first bytes arrive, then the CyberBar
+        // switches to determinate inside onProgressChanged
         pb.setVisibility(View.VISIBLE);
+        pb.setIndeterminate(true);
         wv.loadUrl(target);
     }
 
@@ -227,6 +245,13 @@ public class BrowserActivity extends Activity {
         fwd.setEnabled(wv.canGoForward());
         back.setAlpha(back.isEnabled() ? 1f : 0.4f);
         fwd.setAlpha(fwd.isEnabled() ? 1f : 0.4f);
+        // v5.1: the money chip pulses every time a page turns downloadable
+        if (supported != lastSupported) {
+            lastSupported = supported;
+            if (supported) btnDownloadPage.animate().scaleX(1.06f).scaleY(1.06f).setDuration(90)
+                    .withEndAction(() -> btnDownloadPage.animate()
+                            .scaleX(1f).scaleY(1f).setDuration(140).start()).start();
+        }
     }
 
     /** Hands the page to the downloader — same path as sharing a link. */
@@ -243,7 +268,7 @@ public class BrowserActivity extends Activity {
                 .setAction(Intent.ACTION_SEND)
                 .putExtra(Intent.EXTRA_TEXT, cur)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(i);
+        Neon.go(this, i);
         toast(getString(R.string.b_brw_sent_to_app));
     }
 
@@ -254,7 +279,7 @@ public class BrowserActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (wv != null && wv.canGoBack()) wv.goBack();
-        else super.onBackPressed();
+        else Neon.back(this);
     }
 
     @Override
