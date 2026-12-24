@@ -36,12 +36,11 @@
             android:textColor="#9FC2FF"/>
     </LinearLayout>
 
-    <ProgressBar
+    <!-- v5.1: cyber loader replaces the stock bar (glow head + comet mode) -->
+    <zs.videosaver.CyberBar
         android:id="@+id/pbBrowse"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent" android:layout_height="4dp"
-        android:max="100"
-        android:progress="0"
+        android:layout_width="match_parent"
+        android:layout_height="5dp"
         android:visibility="gone"/>
 
     <WebView
@@ -49,53 +48,60 @@
         android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1"/>
 
+    <!-- v5.1: docked bottom bar — nav row + the download CTA, one pinned unit -->
     <LinearLayout
+        android:id="@+id/brwDock"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:background="@drawable/bg_glass"
-        android:orientation="horizontal"
+        android:background="@drawable/bg_dock"
+        android:orientation="vertical"
         android:padding="8dp">
 
-        <Button
-            android:id="@+id/btnBack"
-            android:layout_width="0dp" android:layout_height="44dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_chip_dark"
-            android:text="↩"
-            android:textColor="#DCE7F5"/>
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnBack"
+                android:layout_width="0dp" android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip_dark"
+                android:text="↩"
+                android:textColor="#DCE7F5"/>
+
+            <Button
+                android:id="@+id/btnFwd"
+                android:layout_width="0dp" android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip_dark"
+                android:text="↪"
+                android:textColor="#DCE7F5"/>
+
+            <Button
+                android:id="@+id/btnReload"
+                android:layout_width="0dp" android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip_dark"
+                android:text="↻"
+                android:textColor="#DCE7F5"/>
+
+            <Button
+                android:id="@+id/btnExternal"
+                android:layout_width="0dp" android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1.6"
+                android:background="@drawable/bg_chip_dark"
+                android:text="@string/b_lay_open_external"
+                android:textColor="#DCE7F5"/>
+        </LinearLayout>
 
         <Button
-            android:id="@+id/btnFwd"
-            android:layout_width="0dp" android:layout_height="44dp"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
+            android:id="@+id/btnDownloadPage"
+            android:layout_width="match_parent" android:layout_height="48dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_chip_dark"
-            android:text="↪"
-            android:textColor="#DCE7F5"/>
-
-        <Button
-            android:id="@+id/btnReload"
-            android:layout_width="0dp" android:layout_height="44dp"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_chip_dark"
-            android:text="↻"
-            android:textColor="#DCE7F5"/>
-
-        <Button
-            android:id="@+id/btnExternal"
-            android:layout_width="0dp" android:layout_height="44dp"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1.6"
-            android:background="@drawable/bg_chip_dark"
-            android:text="@string/b_lay_open_external"
-            android:textColor="#DCE7F5"/>
+            android:text="@string/b_brw_dl_page"
+            android:textColor="#9FC2FF"/>
     </LinearLayout>
-
-    <Button
-        android:id="@+id/btnDownloadPage"
-        android:layout_width="match_parent" android:layout_height="48dp"
-        android:layout_margin="10dp"
-        android:background="@drawable/bg_chip_dark"
-        android:text="@string/b_brw_dl_page"
-        android:textColor="#9FC2FF"/>
 </LinearLayout>
