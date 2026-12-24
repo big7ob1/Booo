@@ -315,6 +315,14 @@
     <string name="c_upd_no_loc">"رد التوجيه بدون عنوان"</string>
     <string name="c_upd_http_code">"سيرفر التحديث رد برمز HTTP %1$d"</string>
     <string name="c_upd_interrupted">"التنزيل اتقطع — حاول تاني"</string>
+
+    <!-- ============ v5.1 NEON kit (d_ny_) ============ -->
+    <string name="d_ny_boot_sub">"SYSTEM ONLINE — جاهز للتنزيل"</string>
+    <string name="d_ny_menu_title">"BOOOO://MENU"</string>
+    <string name="d_ny_empty_hist">"مفيش تنزيلات لسه — أي حاجة بتنزّلها هتظهر هنا"</string>
+    <string name="d_ny_ticker">"تنزيلات: %1$d • الزر العائم: %2$s • v%3$s — NEON://NIGHT-CITY"</string>
+    <string name="d_ny_on">"ON"</string>
+    <string name="d_ny_off">"OFF"</string>
     <string name="c_upd_save_failed">"تعذر حفظ ملف التحديث"</string>
     <string name="c_upd_many_redirects">"عدد كبير من عمليات إعادة التوجيه"</string>
     <string name="c_upd_install_fail">"تعذر فتح مثبت الحزم على الجهاز"</string>
