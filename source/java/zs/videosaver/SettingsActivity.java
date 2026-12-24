@@ -64,6 +64,7 @@ public class SettingsActivity extends Activity {
     // self-update state
     private TextView updBtn;
     private TextView updStatus;
+    private CyberBar updBar;
     // v5.0 (ج1) — account watcher UI
     private android.widget.LinearLayout llAccts;
     private android.widget.TextView tvWatchStatus;
@@ -94,6 +95,8 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         sc.addView(root);
         setContentView(sc);
+        // v5.1: HUD boot line on entry + staggered section entrance
+        Neon.boot(this);
 
         // aurora header
         LinearLayout header = new LinearLayout(this);
@@ -174,6 +177,17 @@ public class SettingsActivity extends Activity {
         updStatus.setTextColor(0xFFD8E2FF);
         updStatus.setPadding(0, dp(6), 0, 0);
         cUpd.addView(updStatus);
+        // v5.1: loader line + traveling border light + HUD brackets
+        updBar = new CyberBar(this);
+        LinearLayout.LayoutParams ublp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(5));
+        ublp.topMargin = dp(8);
+        updBar.setLayoutParams(ublp);
+        updBar.setVisibility(View.GONE);
+        cUpd.addView(updBar);
+        ((NeonCard) cUpd).setBrackets(true);
+        ((NeonCard) cUpd).setSweepOn(true);
+        ((NeonCard) cUpd).setAccent(THEME_COLORS[getSp().getInt("theme", 0)]);
         updBtn = new TextView(this);
         updBtn.setText(getString(R.string.c_set_upd_btn));
         updBtn.setTextColor(Color.WHITE);
@@ -641,9 +655,32 @@ public class SettingsActivity extends Activity {
         gAbout.hay += " سجل تغييرات إعادة ضبط نسخ تقرير";
         root.addView(gAbout.wrap);
 
+        // v5.1: pinned dock — settings joins the tab network
+        android.widget.FrameLayout page = new android.widget.FrameLayout(this);
+        sc.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(sc);
+        root.setPadding(0, dp(10), 0, dp(100));
+        View dock = android.view.LayoutInflater.from(this).inflate(R.layout.dock_bar, page, false);
+        android.widget.FrameLayout.LayoutParams dlp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM);
+        int dm = dp(14);
+        dlp.setMargins(dm, 0, dm, dp(10));
+        dock.setLayoutParams(dlp);
+        page.addView(dock);
+        setContentView(page);
+        Neon.dock(this, 3, () -> {
+            Intent i = new Intent(this, MainActivity.class)
+                    .putExtra("ny_go", "1")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        });
+
         // default state: first section expanded, rest collapsed
         filterGroups("");
         applyPace();
+        Neon.stagger(root);
     }
 
     // ================= accordion helpers =================
@@ -684,6 +721,12 @@ public class SettingsActivity extends Activity {
             main.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(main);
+            // v5.1: live status dot — pulsing lime when armed, dead gray when not
+            View dot = Neon.pulseDot(this, on ? Neon.LIME : 0xFF3A4A6E, 7);
+            LinearLayout.LayoutParams dotlp = new LinearLayout.LayoutParams(dp(7), dp(7));
+            dotlp.leftMargin = dp(8);
+            dot.setLayoutParams(dotlp);
+            row.addView(dot);
             TextView tog = new TextView(this);
             tog.setText(on ? "⏸" : "▶");
             tog.setTextSize(15);
@@ -777,6 +820,7 @@ public class SettingsActivity extends Activity {
         g.wrap.addView(g.header);
         g.wrap.addView(g.content);
         g.header.setOnClickListener(v -> setExpanded(g, !isExpanded(g)));
+        Neon.press(g.header);
         groups.add(g);
         return g;
     }
@@ -786,8 +830,13 @@ public class SettingsActivity extends Activity {
     }
 
     private void setExpanded(Group g, boolean open) {
-        g.content.setVisibility(open ? View.VISIBLE : View.GONE);
-        g.chevron.setRotation(open ? 180f : 0f);
+        setExpanded(g, open, true);
+    }
+
+    /** v5.1: the accordion breathes — animated height + chevron spin. */
+    private void setExpanded(Group g, boolean open, boolean animate) {
+        Neon.expand(g.content, open, animate);
+        g.chevron.animate().rotation(open ? 180f : 0f).setDuration(200).start();
     }
 
     /** Search: empty query = first section open; otherwise matching sections
@@ -797,10 +846,10 @@ public class SettingsActivity extends Activity {
             Group g = groups.get(i);
             if (q.length() == 0) {
                 g.wrap.setVisibility(View.VISIBLE);
-                setExpanded(g, i == 0);
+                setExpanded(g, i == 0, false);
             } else if (g.hay.contains(q)) {
                 g.wrap.setVisibility(View.VISIBLE);
-                setExpanded(g, true);
+                setExpanded(g, true, false);
             } else {
                 g.wrap.setVisibility(View.GONE);
             }
@@ -868,6 +917,13 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v5.1 — NEON://NIGHT-CITY: طابع سايبر بانك كامل على كل الشاشات — شعار Glitch ")
+                .append("وخطوط سكانلاين وحدود نيون متحركة على الكروت المهمة، شريط تحميل احترافي ")
+                .append("بمؤشر متوهج وشرائط متحركة (المتصفح + البانل العائم + الرئيسية)، البار السفلي ")
+                .append("بقى دوك ثابت في كل الشاشات مع تمييز التاب النشط بنبض، الزر العائم بقى نواة ")
+                .append("بحلقتين بتدوروا حواليه وقائمته بقت شرائح نيون بتظهر ورا بعض، حركة دخول ")
+                .append("متدرجة لكل القائمة، رجّة خفيفة عند اللمس، شاشة إقلاع HUD، ورادار متحرك ")
+                .append("في الشاشات الفاضية — الوظائف كلها زي ما هي\n\n");
         sb.append("v5.0.1 — إصلاح سريع: زر «فحص وتحديث الآن» رجع أوضح من الأول — بقى كارت ثابت أعلى ")
                 .append("شاشة الإعدادات فوق الأقسام مباشرة، بدل ما كان جوه قسم مطوي بيتبدل ترتيبه، ")
                 .append("فمش هيتخفي تاني تحت أي ظرف. مفيش أي تغيير تاني في الوظائف\n\n");
@@ -937,6 +993,8 @@ public class SettingsActivity extends Activity {
         updBtn.setEnabled(false);
         updBtn.setAlpha(0.6f);
         updStatus.setText(getString(R.string.c_set_checking));
+        updBar.setIndeterminate(true);
+        updBar.setVisibility(View.VISIBLE);
         new Thread(() -> {
             UpdateChecker.ManifestInfo m = null;
             String err = null;
@@ -951,6 +1009,7 @@ public class SettingsActivity extends Activity {
                 checking = false;
                 updBtn.setEnabled(true);
                 updBtn.setAlpha(1f);
+                updBar.setVisibility(View.GONE);
                 getSp().edit().putLong("upd_last_check", System.currentTimeMillis()).apply();
                 if (ferr != null) {
                     updStatus.setText(getString(R.string.c_set_check_fail, ferr));
@@ -1149,13 +1208,10 @@ public class SettingsActivity extends Activity {
     }
 
     private LinearLayout card(int color, int pad) {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(dp(16));
-        g.setStroke(dp(1), 0x2696B4FF);
-        l.setBackground(g);
+        // v5.1: every card is a NeonCard — glass + neon hairline + press dip;
+        // key cards light up further (border sweep + brackets) where it matters
+        NeonCard l = new NeonCard(this);
+        l.setBodyFill(color);
         l.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
