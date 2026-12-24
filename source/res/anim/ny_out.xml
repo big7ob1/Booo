@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v5.1 neon exit: slight shrink + fade -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="true"
+    android:interpolator="@android:interpolator/accelerate_quad">
+    <scale
+        android:fromXScale="1" android:toXScale="0.96"
+        android:fromYScale="1" android:toYScale="0.96"
+        android:pivotX="50%" android:pivotY="50%"
+        android:duration="180"/>
+    <alpha
+        android:fromAlpha="1" android:toAlpha="0.4"
+        android:duration="180"/>
+</set>
