@@ -315,6 +315,14 @@
     <string name="c_upd_no_loc">"Redirect response had no address"</string>
     <string name="c_upd_http_code">"Update server replied with HTTP %1$d"</string>
     <string name="c_upd_interrupted">"Download was interrupted — try again"</string>
+
+    <!-- ============ v5.1 NEON kit (d_ny_) ============ -->
+    <string name="d_ny_boot_sub">"SYSTEM ONLINE — READY TO GRAB"</string>
+    <string name="d_ny_menu_title">"BOOOO://MENU"</string>
+    <string name="d_ny_empty_hist">"No downloads yet — anything you grab shows up here"</string>
+    <string name="d_ny_ticker">"downloads: %1$d • bubble: %2$s • v%3$s — NEON://NIGHT-CITY"</string>
+    <string name="d_ny_on">"ON"</string>
+    <string name="d_ny_off">"OFF"</string>
     <string name="c_upd_save_failed">"Couldn't save the update file"</string>
     <string name="c_upd_many_redirects">"Too many redirects"</string>
     <string name="c_upd_install_fail">"Couldn't open the system package installer"</string>
