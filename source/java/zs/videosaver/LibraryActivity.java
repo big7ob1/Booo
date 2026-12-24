@@ -13,6 +13,7 @@ import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.ViewGroup;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -62,10 +63,9 @@ public class LibraryActivity extends Activity {
         super.onCreate(savedInstanceState);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0B1120);
-        root.setPadding(dp(16), dp(14), dp(16), dp(16));
+        root.setPadding(dp(16), dp(14), dp(16), dp(96));
 
-        // header: back + title
+        // header: back + title (v5.1: the title glitches like a HUD logotype)
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -74,8 +74,8 @@ public class LibraryActivity extends Activity {
         back.setTextColor(0xFF9FC2FF);
         back.setTextSize(14);
         back.setPadding(dp(4), dp(6), dp(14), dp(6));
-        back.setOnClickListener(v -> finish());
-        TextView title = new TextView(this);
+        back.setOnClickListener(v -> Neon.back(this));
+        TextView title = new GlitchText(this);
         title.setText(getString(R.string.b_lib_title));
         title.setTextColor(Color.WHITE);
         title.setTextSize(20);
@@ -133,7 +133,27 @@ public class LibraryActivity extends Activity {
         sv.setLayoutParams(svlp);
         root.addView(sv);
 
-        setContentView(root);
+        // v5.1: the dock lives on this screen too — pinned, active tab lit
+        android.widget.FrameLayout page = new android.widget.FrameLayout(this);
+        page.setBackgroundColor(Neon.BG0);
+        root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        page.addView(root, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        View dock = android.view.LayoutInflater.from(this).inflate(R.layout.dock_bar, page, false);
+        android.widget.FrameLayout.LayoutParams dlp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM);
+        int dm = dp(14);
+        dlp.setMargins(dm, 0, dm, dp(10));
+        dock.setLayoutParams(dlp);
+        page.addView(dock);
+        setContentView(page);
+        Neon.dock(this, 0, () -> {
+            Intent i = new Intent(this, MainActivity.class)
+                    .putExtra("ny_go", "1")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        });
     }
 
     private void restyleChips() {
@@ -143,9 +163,16 @@ public class LibraryActivity extends Activity {
                     : i == 2 ? filter.equals("image") : filter.equals("audio");
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(dp(15));
-            g.setColor(on ? 0xFF2A3A5C : 0x222A3A5C);
+            if (on) {
+                g.setColor(0x1400E5FF);
+                g.setStroke(dp(1), Neon.CYAN);
+                chips[i].setTextColor(Neon.CYAN);
+            } else {
+                g.setColor(0x0F16213A);
+                g.setStroke(dp(1), 0x2A223258);
+                chips[i].setTextColor(Neon.DIM);
+            }
             chips[i].setBackground(g);
-            chips[i].setTextColor(on ? Color.WHITE : 0xFF8FA3BF);
         }
     }
 
@@ -262,20 +289,32 @@ public class LibraryActivity extends Activity {
                 ? String.format(java.util.Locale.US, "%.1f GB", total / 1073741824.0)
                 : String.format(java.util.Locale.US, "%.1f MB", total / 1048576.0)));
         if (shown.isEmpty()) {
+            // v5.1: animated radar empty state instead of a bare line of text
+            android.widget.LinearLayout emptyBox = new android.widget.LinearLayout(this);
+            emptyBox.setOrientation(LinearLayout.VERTICAL);
+            emptyBox.setGravity(Gravity.CENTER);
+            emptyBox.setPadding(0, dp(60), 0, dp(60));
+            RadarView rv = new RadarView(this);
+            LinearLayout.LayoutParams rvp = new LinearLayout.LayoutParams(dp(120), dp(120));
+            rvp.gravity = Gravity.CENTER_HORIZONTAL;
+            rv.setLayoutParams(rvp);
+            emptyBox.addView(rv);
             TextView empty = new TextView(this);
             boolean saf = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
                     .getString("saf_tree", "").length() > 0;
             empty.setText(saf
                     ? getString(R.string.b_lib_empty_saf)
                     : getString(R.string.b_lib_empty));
-            empty.setTextColor(0xFF5A6B85);
+            empty.setTextColor(Neon.DIM);
             empty.setTextSize(13);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, dp(48), 0, dp(48));
-            llList.addView(empty);
+            empty.setPadding(dp(20), dp(12), dp(20), 0);
+            emptyBox.addView(empty);
+            llList.addView(emptyBox);
             return;
         }
         for (MediaItem it : shown) llList.addView(row(it, df));
+        Neon.stagger(llList);
     }
 
     private boolean matches(MediaItem it) {
@@ -331,6 +370,7 @@ public class LibraryActivity extends Activity {
 
         r.setOnClickListener(v -> open(it));
         r.setOnLongClickListener(v -> { share(it); return true; });
+        Neon.press(r);
         return r;
     }
 
