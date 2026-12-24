@@ -1,0 +1,317 @@
+package zs.videosaver;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * v5.1 "NEON://NIGHT-CITY" — the shared cyberpunk UI kit: palette, motion
+ * helpers, the pinned bottom dock, the animated accordion, haptics, the
+ * one-shot HUD boot overlay and pulsing status dots. Pure framework API only;
+ * every looping animation cancels on detach so nothing leaks or drains.
+ */
+public final class Neon {
+
+    // ---- palette: night-city neon ----
+    public static final int BG0   = 0xFF04060E;   // deepest backdrop
+    public static final int PANEL = 0xFF0A1226;   // card body
+    public static final int CYAN  = 0xFF00E5FF;   // primary neon
+    public static final int MAG   = 0xFFFF2E97;   // secondary neon
+    public static final int VIO   = 0xFF8B5CF6;   // tertiary
+    public static final int LIME  = 0xFFB4FF39;   // success
+    public static final int RED   = 0xFFFF3B5C;   // danger
+    public static final int TXT   = 0xFFE6F1FF;
+    public static final int DIM   = 0xFF8FA3C8;
+    public static final int LINE  = 0xFF223258;   // hairline
+
+    private static boolean sBooted = false;
+
+    private Neon() {}
+
+    public static int dp(Context c, int v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    /** Fractional dp for hairline strokes and small offsets. */
+    public static int dp(Context c, float v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    /** Glass-panel background with a neon hairline — the standard skin. */
+    public static GradientDrawable panel(Context c, int fill, int stroke, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(c, radiusDp));
+        g.setStroke(Math.max(1, Math.round(c.getResources().getDisplayMetrics().density)), stroke);
+        return g;
+    }
+
+    /** Press micro-motion + haptic tick — one call on every tappable. */
+    public static void press(View v) {
+        if (v == null) return;
+        v.setOnTouchListener((vv, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    haptic(vv);
+                    vv.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    vv.animate().scaleX(1f).scaleY(1f).setDuration(110)
+                            .setInterpolator(new DecelerateInterpolator()).start();
+                    break;
+            }
+            return false; // let the click handler run
+        });
+    }
+
+    /** Short HUD tick (API 26+, silently skipped below). */
+    public static void haptic(View v) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                Vibrator vm = (Vibrator) v.getContext().getSystemService(Context.VIBRATOR_SERVICE);
+                if (vm != null) vm.vibrate(VibrationEffect.createOneShot(10, 26));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Forward navigation with the neon slide/fade pair. */
+    public static void go(Activity a, Intent i) {
+        a.startActivity(i);
+        a.overridePendingTransition(R.anim.ny_in, R.anim.ny_out);
+    }
+
+    /** Tab-style jump: opens the target and closes the current screen. */
+    public static void switchTab(Activity a, Intent i) {
+        a.startActivity(i);
+        a.finish();
+        a.overridePendingTransition(R.anim.ny_in, R.anim.ny_out);
+    }
+
+    /** Back navigation with the neon transition. */
+    public static void back(Activity a) {
+        a.finish();
+        a.overridePendingTransition(R.anim.ny_in, R.anim.ny_out);
+    }
+
+    /** Staggered entrance for a freshly rendered list/section. Long lists
+     * (40+) just appear — animating hundreds of rows wastes frames. */
+    public static void stagger(ViewGroup g) {
+        if (g == null || g.getChildCount() > 40) return;
+        long d = 0;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            c.setAlpha(0f);
+            c.setTranslationY(dp(g.getContext(), 16));
+            c.animate().alpha(1f).translationY(0f).setDuration(260).setStartDelay(d)
+                    .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            d += 36;
+        }
+    }
+
+    /**
+     * Animated accordion open/close. With animate=false (search filtering,
+     * initial state) it falls back to the instant VISIBLE/GONE switch.
+     * The running animator is parked in the view tag so re-taps cancel clean.
+     */
+    public static void expand(final View content, boolean open, boolean animate) {
+        Object prev = content.getTag();
+        if (prev instanceof ValueAnimator) ((ValueAnimator) prev).cancel();
+        if (!animate || content.getParent() == null) {
+            content.setVisibility(open ? View.VISIBLE : View.GONE);
+            return;
+        }
+        final ViewGroup.LayoutParams lp = content.getLayoutParams();
+        if (open) {
+            content.setVisibility(View.VISIBLE);
+            content.measure(
+                    View.MeasureSpec.makeMeasureSpec(((View) content.getParent()).getWidth(),
+                            View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            final int target = Math.max(content.getMeasuredHeight(), 1);
+            lp.height = 0;
+            content.requestLayout();
+            ValueAnimator va = ValueAnimator.ofInt(0, target);
+            va.setDuration(230);
+            va.setInterpolator(new DecelerateInterpolator(1.4f));
+            va.addUpdateListener(an -> {
+                lp.height = (int) an.getAnimatedValue();
+                content.requestLayout();
+            });
+            va.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator a) {
+                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    content.requestLayout();
+                    content.setTag(null);
+                }
+            });
+            content.setTag(va);
+            va.start();
+        } else {
+            final int from = Math.max(content.getHeight(), 0);
+            ValueAnimator va = ValueAnimator.ofInt(from, 0);
+            va.setDuration(200);
+            va.addUpdateListener(an -> {
+                lp.height = (int) an.getAnimatedValue();
+                content.requestLayout();
+            });
+            va.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator a) {
+                    content.setVisibility(View.GONE);
+                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    content.setTag(null);
+                }
+            });
+            content.setTag(va);
+            va.start();
+        }
+    }
+
+    /** One-shot HUD boot overlay: scanlines, glitch logotype, loader bar. */
+    public static void boot(final Activity a) {
+        if (sBooted) return;
+        sBooted = true;
+        try {
+            final FrameLayout ov = new FrameLayout(a);
+            ov.setBackgroundColor(0xF604060E);
+            ov.setClickable(true);
+            Scanlines sc = new Scanlines(a);
+            sc.setSweep(true);
+            ov.addView(sc, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            LinearLayout col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER);
+            GlitchText logo = new GlitchText(a);
+            logo.setText("BOOOO");
+            logo.setTextColor(Color.WHITE);
+            logo.setTextSize(42);
+            logo.setTypeface(Typeface.DEFAULT_BOLD);
+            logo.setLetterSpacing(0.22f);
+            logo.setGravity(Gravity.CENTER);
+            col.addView(logo);
+            TextView sub = new TextView(a);
+            sub.setText(a.getString(R.string.d_ny_boot_sub));
+            sub.setTextColor(CYAN);
+            sub.setTextSize(11);
+            sub.setTypeface(Typeface.MONOSPACE);
+            sub.setLetterSpacing(0.18f);
+            sub.setGravity(Gravity.CENTER);
+            sub.setPadding(0, dp(a, 8), 0, dp(a, 16));
+            col.addView(sub);
+            CyberBar bar = new CyberBar(a);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(a, 190), dp(a, 5));
+            blp.gravity = Gravity.CENTER_HORIZONTAL;
+            bar.setLayoutParams(blp);
+            bar.setIndeterminate(true);
+            col.addView(bar);
+            ov.addView(col, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER));
+            col.setAlpha(0f);
+            col.animate().alpha(1f).setDuration(260).start();
+            final Runnable dismiss = () -> ov.animate().alpha(0f).setDuration(280)
+                    .withEndAction(() -> {
+                        try {
+                            ((ViewGroup) a.getWindow().getDecorView()).removeView(ov);
+                        } catch (Exception ignored) {}
+                    }).start();
+            ov.setOnClickListener(v -> dismiss.run());
+            ov.postDelayed(dismiss, 1150);
+            ((ViewGroup) a.getWindow().getDecorView()).addView(ov,
+                    new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT));
+        } catch (Exception ignored) {}
+    }
+
+    /** Pulsing status dot (recording-light style). Cancels on detach. */
+    public static View pulseDot(Context c, int color, int sizeDp) {
+        View d = new View(c) {
+            private ObjectAnimator an;
+            @Override protected void onAttachedToWindow() {
+                super.onAttachedToWindow();
+                an = ObjectAnimator.ofFloat(this, View.ALPHA, 1f, 0.25f);
+                an.setDuration(700);
+                an.setRepeatCount(ValueAnimator.INFINITE);
+                an.setRepeatMode(ValueAnimator.REVERSE);
+                an.start();
+            }
+            @Override protected void onDetachedFromWindow() {
+                if (an != null) an.cancel();
+                super.onDetachedFromWindow();
+            }
+        };
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        d.setBackground(g);
+        d.setLayoutParams(new ViewGroup.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return d;
+    }
+
+    /**
+     * Wires the pinned bottom dock on any screen that inflated dock_bar (or
+     * carries it in XML). active: 0 library, 1 browser, 3 settings, 4 designer
+     * (-1 = home/no highlight). coreAction replaces the center paste core.
+     */
+    public static void dock(final Activity a, int active, Runnable coreAction) {
+        final View root = a.findViewById(R.id.dockRoot);
+        if (root == null) return;
+        int[] ids = {R.id.btnLibrary, R.id.btnBrowser, R.id.btnDockCore,
+                R.id.btnSettings, R.id.btnDesigner};
+        Class<?>[] targets = {LibraryActivity.class, BrowserActivity.class, null,
+                SettingsActivity.class, DesignerActivity.class};
+        for (int i = 0; i < ids.length; i++) {
+            final View it = a.findViewById(ids[i]);
+            if (it == null) continue;
+            press(it);
+            if (i == 2) {
+                if (coreAction != null) it.setOnClickListener(v -> coreAction.run());
+            } else {
+                final Class<?> t = targets[i];
+                it.setOnClickListener(v -> switchTab(a, new Intent(a, t)));
+            }
+        }
+        if (active >= 0 && active != 2) {
+            View it = a.findViewById(ids[active]);
+            if (it instanceof ViewGroup) {
+                ViewGroup vg = (ViewGroup) it;
+                for (int j = 0; j < vg.getChildCount(); j++) {
+                    View ch = vg.getChildAt(j);
+                    if (ch instanceof ImageView) ch.setAlpha(1f);
+                    else if (ch instanceof TextView) ((TextView) ch).setTextColor(CYAN);
+                }
+                View dot = pulseDot(a, CYAN, 4);
+                LinearLayout.LayoutParams dlp =
+                        new LinearLayout.LayoutParams(dp(a, 4), dp(a, 4));
+                dlp.topMargin = dp(a, 2);
+                dlp.gravity = Gravity.CENTER_HORIZONTAL;
+                dot.setLayoutParams(dlp);
+                vg.addView(dot);
+            }
+        }
+        root.setTranslationY(dp(a, 80));
+        root.setAlpha(0f);
+        root.animate().translationY(0f).alpha(1f).setDuration(300).setStartDelay(60)
+                .setInterpolator(new DecelerateInterpolator(1.5f)).start();
+    }
+}
