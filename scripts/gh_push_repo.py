@@ -30,11 +30,12 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 24, "5.0.1"
-CHANGELOG = ("إصلاح سريع: زر التحديث رجع كارت ثابت أعلى شاشة الإعدادات فوق الأقسام مباشرة "
-             "(كان مخفي جوه قسم مطوي بعد ترتيب الأقسام الجديد). v5.0 كاملة جوّا: التنزيلات "
-             "المتوازية، مراقبة الحسابات، عربي+English كامل، مظهر لوحة الزر العائم، فلتر "
-             "تاريخ وتصدير السجل.")
+VERSION_CODE, VERSION_NAME = 25, "5.1"
+CHANGELOG = ("NEON://NIGHT-CITY — طابع سايبر بانك كامل: شعار Glitch وسكانلاين وحدود نيون "
+             "متحركة على الكروت، شريط تحميل احترافي متوهج في المتصفح والبانل والرئيسية، "
+             "البار السفلي بقى دوك ثابت في كل الشاشات بتمييز التاب النشط بنبض، الزر العائم "
+             "نواة بحلقتين بتدور حواليه وقائمته شرائح نيون بتظهر ورا بعض، انتقالات متحركة "
+             "بين الشاشات، رجّة لمس، شاشة إقلاع HUD، ورادار متحرك في الشاشات الفاضية.")
 PUBLISHED_AT = "2026-12-23"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
