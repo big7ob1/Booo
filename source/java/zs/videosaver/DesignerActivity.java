@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -31,13 +32,33 @@ public class DesignerActivity extends Activity {
 
         ScrollView sc = new ScrollView(this);
         sc.setFillViewport(true);
-        sc.setBackgroundColor(0xFF0B1120);
+        sc.setBackgroundColor(Neon.BG0);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(20), dp(30), dp(20), dp(30));
+        root.setPadding(dp(20), dp(30), dp(20), dp(96));
         sc.addView(root);
         setContentView(sc);
+        // v5.1: pinned dock + staggered entrance for the credit cards
+        android.widget.FrameLayout page = new android.widget.FrameLayout(this);
+        sc.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(sc);
+        View dock = android.view.LayoutInflater.from(this).inflate(R.layout.dock_bar, page, false);
+        android.widget.FrameLayout.LayoutParams dlp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM);
+        int dm = dp(14);
+        dlp.setMargins(dm, 0, dm, dp(10));
+        dock.setLayoutParams(dlp);
+        page.addView(dock);
+        setContentView(page);
+        Neon.dock(this, 4, () -> {
+            Intent i = new Intent(this, MainActivity.class)
+                    .putExtra("ny_go", "1")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        });
 
         // aurora credit card
         LinearLayout card = new LinearLayout(this);
@@ -85,6 +106,8 @@ public class DesignerActivity extends Activity {
         card.addView(badge);
 
         root.addView(spacer(24));
+
+        Neon.stagger(root);
 
         // phone card
         root.addView(actionCard("📞", "+201091232230", getString(R.string.b_des_call_hint), () -> {
@@ -156,11 +179,12 @@ public class DesignerActivity extends Activity {
         arrow.setTextSize(20);
         c.addView(arrow);
         c.setOnClickListener(v -> action.run());
+        Neon.press(c);
         return c;
     }
 
     private TextView title(String s, int size) {
-        TextView t = new TextView(this);
+        GlitchText t = new GlitchText(this);
         t.setText(s);
         t.setTextColor(Color.WHITE);
         t.setTextSize(size);
