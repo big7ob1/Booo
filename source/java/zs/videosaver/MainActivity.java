@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +17,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -39,11 +41,12 @@ public class MainActivity extends Activity {
     private EditText etLink;
     private TextView tvStatus, tvOpacity, tvPlatHint;
     private android.widget.LinearLayout llHistory, histHeader;
-    private TextView tvHistoryTitle;
+    private TextView tvHistoryTitle, tvTicker;
     private ImageView[] iconViews = new ImageView[4];
     private SeekBar sbOpacity;
     private Switch swEdge;
     private SharedPreferences sp;
+    private CyberBar dlBar;
 
     private class StateRx extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
@@ -55,14 +58,27 @@ public class MainActivity extends Activity {
             if ("done".equals(st)) {
                 tvStatus.setText(getString(R.string.b_main_state_done, msg));
                 tvStatus.setTextColor(0xFF34D399);
+                dlBar.setVisibility(View.GONE);
                 addHistory(msg, uri, plat, src);
                 refreshStats();
             } else if ("fail".equals(st)) {
                 tvStatus.setText(getString(R.string.b_main_state_fail, msg));
                 tvStatus.setTextColor(0xFFF87171);
+                dlBar.setVisibility(View.GONE);
+            } else if ("progress".equals(st)) {
+                // v5.1: live percent → the cyber bar; text without a number → comet mode
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("\\d+").matcher(msg == null ? "" : msg);
+                if (m.find()) dlBar.setProgress(Integer.parseInt(m.group()));
+                else dlBar.setIndeterminate(true);
+                dlBar.setVisibility(View.VISIBLE);
             } else {
                 tvStatus.setText(msg);
                 tvStatus.setTextColor(0xFF8FA3BF);
+                if ("start".equals(st)) {
+                    dlBar.setIndeterminate(true);
+                    dlBar.setVisibility(View.VISIBLE);
+                }
             }
         }
     }
@@ -74,6 +90,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         sp = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
+        // v5.1: one-shot HUD boot overlay (scanlines + glitch logotype)
+        Neon.boot(this);
 
         etLink = findViewById(R.id.etLink);
         tvStatus = findViewById(R.id.tvStatus);
@@ -100,16 +118,8 @@ public class MainActivity extends Activity {
 
         btnDownload.setOnClickListener(v -> startFromMain());
         findViewById(R.id.btnAudio).setOnClickListener(v -> startAudioFromMain());
-        findViewById(R.id.btnBrowser).setOnClickListener(v ->
-                startActivity(new Intent(this, BrowserActivity.class)));
-        // v3.8: the media library — reads MediaStore + the SAF save folder
-        findViewById(R.id.btnLibrary).setOnClickListener(v ->
-                startActivity(new Intent(this, LibraryActivity.class)));
         findViewById(R.id.btnClearHist).setOnClickListener(v -> clearHistory());
         findViewById(R.id.btnSearchHist).setOnClickListener(v -> searchHistory());
-
-        findViewById(R.id.btnSettings).setOnClickListener(v ->
-                startActivity(new Intent(this, SettingsActivity.class)));
 
         btnPaste.setOnClickListener(v -> pasteInto(etLink, false));
 
@@ -117,10 +127,19 @@ public class MainActivity extends Activity {
         // reuse the exact same smart-paste flow as btnPaste — one action, three doors
         View orbitCore = findViewById(R.id.btnCore);
         orbitCore.setOnClickListener(v -> pasteInto(etLink, false));
-        View dockCore = findViewById(R.id.btnDockCore);
-        dockCore.setOnClickListener(v -> pasteInto(etLink, false));
         pressFX(orbitCore);
-        pressFX(dockCore);
+        // v5.1: the pinned dock is wired once — tab-style jumps with the neon
+        // transition; the core keeps the smart-paste promise
+        Neon.dock(this, -1, () -> pasteInto(etLink, false));
+        // v5.1: live download bar right under the status line
+        dlBar = new CyberBar(this);
+        android.widget.LinearLayout.LayoutParams dlb = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(5));
+        dlb.topMargin = dp(6);
+        dlBar.setLayoutParams(dlb);
+        dlBar.setVisibility(View.GONE);
+        ((ViewGroup) tvStatus.getParent()).addView(dlBar,
+                ((ViewGroup) tvStatus.getParent()).indexOfChild(tvStatus) + 1);
         // one-time soft entrance for the command zone (no looping animations)
         View orbitZone = findViewById(R.id.orbitZone);
         orbitZone.setAlpha(0f);
@@ -146,8 +165,6 @@ public class MainActivity extends Activity {
                     || tvHistoryTitleHidden();
             showHistory(show);
         });
-        findViewById(R.id.btnDesigner).setOnClickListener(v ->
-                startActivity(new Intent(this, DesignerActivity.class)));
         findViewById(R.id.btnShareApp).setOnClickListener(v -> {
             Intent s = new Intent(Intent.ACTION_SEND);
             s.setType("text/plain");
@@ -213,6 +230,10 @@ public class MainActivity extends Activity {
         });
 
         Intent in = getIntent();
+        // v5.1: dock-core on other screens jumps here and auto-runs smart paste
+        if (in != null && "1".equals(in.getStringExtra("ny_go"))) {
+            pasteInto(etLink, true);
+        }
         if (in != null && Intent.ACTION_SEND.equals(in.getAction())) {
             String t = in.getStringExtra(Intent.EXTRA_TEXT);
             if (t != null && t.length() > 0) {
@@ -245,6 +266,35 @@ public class MainActivity extends Activity {
         autoPaste();
         applyTheme();
         refreshStats();
+        refreshTicker();
+    }
+
+    /** v5.1: the HUD status ticker — marquee line under the identity bar. */
+    private void refreshTicker() {
+        if (tvTicker == null) {
+            ViewGroup idBar = (ViewGroup) findViewById(R.id.tvVer).getParent();
+            tvTicker = new TextView(this);
+            tvTicker.setTextColor(Neon.DIM);
+            tvTicker.setTextSize(9);
+            tvTicker.setTypeface(Typeface.MONOSPACE);
+            tvTicker.setLetterSpacing(0.14f);
+            tvTicker.setSingleLine(true);
+            tvTicker.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+            tvTicker.setMarqueeRepeatLimit(-1);
+            tvTicker.setSelected(true);
+            android.widget.LinearLayout.LayoutParams tlp =
+                    new android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.topMargin = dp(6);
+            idBar.addView(tvTicker, tlp);
+        }
+        String ver = "";
+        try { ver = UpdateChecker.installedVersionName(this); } catch (Exception ignored) {}
+        tvTicker.setText(getString(R.string.d_ny_ticker,
+                (int) sp.getLong("total_dl", 0),
+                getString(OverlayService.running ? R.string.d_ny_on : R.string.d_ny_off),
+                ver));
     }
 
     /** Theme color from settings tints the bubble CTA (v3.0 accents) — the
@@ -620,15 +670,42 @@ public class MainActivity extends Activity {
                     toast(getString(R.string.b_main_hist_entry_deleted));
                 });
                 row.addView(del);
+                Neon.press(main);
                 llHistory.addView(row);
             }
             if (shown == 0) {
                 histHeader.setVisibility(View.GONE);
-                llHistory.setVisibility(View.GONE);
+                // v5.1: a brand-new user gets the animated radar instead of nothing
+                boolean virgin = sp.getLong("total_dl", 0) == 0 && f.length() == 0 && histDate == 0;
+                if (virgin) {
+                    llHistory.setVisibility(View.VISIBLE);
+                    android.widget.LinearLayout emptyBox = new android.widget.LinearLayout(this);
+                    emptyBox.setOrientation(android.widget.LinearLayout.VERTICAL);
+                    emptyBox.setGravity(android.view.Gravity.CENTER);
+                    emptyBox.setPadding(0, dp(28), 0, dp(28));
+                    RadarView rv = new RadarView(this);
+                    android.widget.LinearLayout.LayoutParams rvp =
+                            new android.widget.LinearLayout.LayoutParams(dp(116), dp(116));
+                    rvp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+                    rv.setLayoutParams(rvp);
+                    emptyBox.addView(rv);
+                    TextView et = new TextView(this);
+                    et.setText(getString(R.string.d_ny_empty_hist));
+                    et.setTextColor(Neon.DIM);
+                    et.setTextSize(12);
+                    et.setGravity(android.view.Gravity.CENTER);
+                    et.setPadding(0, dp(12), 0, 0);
+                    emptyBox.addView(et);
+                    llHistory.addView(emptyBox);
+                    Neon.stagger(llHistory);
+                } else {
+                    llHistory.setVisibility(View.GONE);
+                }
                 return;
             }
             histHeader.setVisibility(View.VISIBLE);
             llHistory.setVisibility(View.VISIBLE);
+            Neon.stagger(llHistory);
         } catch (Exception ignored) {}
     }
 
@@ -728,6 +805,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent != null && "1".equals(intent.getStringExtra("ny_go"))) {
+            pasteInto(etLink, true);
+            return;
+        }
         if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
             String t = intent.getStringExtra(Intent.EXTRA_TEXT);
             if (t != null && t.length() > 0) {
