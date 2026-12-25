@@ -71,6 +71,12 @@ public class DownloadService extends Service {
     public static final String EXTRA_PLAT = "plat";
     /** v3.5: the source page URL rides along so history can re-download. */
     public static final String EXTRA_SRC_URL = "src_url";
+    /** v6.0 Aurora Core: REAL measured speed (bytes/s) + ETA seconds. */
+    public static final String EXTRA_BPS = "bps";
+    public static final String EXTRA_ETA = "eta";
+    /** v6.0: pause/resume the whole queue (notification toggle). */
+    public static final String ACTION_PAUSE = "zs.videosaver.PAUSE_DL";
+    private volatile boolean paused = false;
 
     private static final String CH_PROGRESS = "dl_progress";
     private static final String CH_ALERTS = "dl_alerts";
@@ -109,6 +115,7 @@ public class DownloadService extends Service {
         Uri lastPublished = null;
         String lastText = "";   // latest notification line (summary reads it)
         int lastPct = -1;
+        String sha256 = null;   // v6.0: streamed SHA-256 of the saved bytes
         android.os.PowerManager.WakeLock wl = null;
 
         ActiveJob(int slot, String url, String direct, String ref, boolean audio) {
@@ -209,6 +216,12 @@ public class DownloadService extends Service {
             }
             return START_NOT_STICKY;
         }
+        if (intent != null && ACTION_PAUSE.equals(intent.getAction())) {
+            paused = !paused;
+            refreshSummary();
+            synchronized (GATE) { GATE.notifyAll(); }
+            return START_NOT_STICKY;
+        }
         String url = intent == null ? null : intent.getStringExtra(EXTRA_URL);
         if (url == null || url.trim().length() == 0) {
             maybeStopIdle();
@@ -226,6 +239,24 @@ public class DownloadService extends Service {
         final String fDirect = intent.getStringExtra(EXTRA_DIRECT);
         final String fRef = intent.getStringExtra(EXTRA_REF);
         final boolean fAudio = intent.getIntExtra(EXTRA_AUDIO, 0) == 1;
+        // v6.0 Aurora Core: duplicate task detection — the same link already
+        // queued or actively downloading is dropped, never duplicated
+        synchronized (GATE) {
+            boolean dup = false;
+            for (String[] q : QUEUE) {
+                if (q.length > 0 && fUrl.equals(q[0])) { dup = true; break; }
+            }
+            if (!dup) {
+                for (ActiveJob a : ACTIVE.values()) {
+                    if (fUrl.equals(a.url)) { dup = true; break; }
+                }
+            }
+            if (dup) {
+                alert(nm, getString(R.string.c_dls_dup), null);
+                broadcastStatic("fail", getString(R.string.c_dls_dup), null, fUrl, null);
+                return START_NOT_STICKY;
+            }
+        }
         boolean queued;
         synchronized (GATE) {
             queued = QUEUE.size() < QUEUE_MAX;
@@ -298,6 +329,11 @@ public class DownloadService extends Service {
             synchronized (GATE) {
                 while (true) {
                     if (svcCancelled) return;
+                    // v6.0: global pause — parked jobs keep their slots and resume
+                    if (paused) {
+                        try { GATE.wait(); } catch (InterruptedException e) { return; }
+                        continue;
+                    }
                     if (QUEUE.isEmpty()) {
                         if (ACTIVE.isEmpty()) {
                             if (fgUp) {
@@ -459,10 +495,19 @@ public class DownloadService extends Service {
                 .setContentText(line)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .addAction(0, getString(R.string.c_dls_cancel_all), cancelAllPending());
+                .addAction(0, getString(R.string.c_dls_cancel_all), cancelAllPending())
+                .addAction(0, getString(paused ? R.string.c_dls_resume : R.string.c_dls_pause),
+                        pausePending());
         if (newest != null && newest.lastPct >= 0) b.setProgress(100, newest.lastPct, false);
         else b.setProgress(0, 0, true);
         nm.notify(NOTIF_FG, b.build());
+    }
+
+    /** v6.0: the summary's pause/resume toggle targets the service itself. */
+    private PendingIntent pausePending() {
+        Intent i = new Intent(this, DownloadService.class).setAction(ACTION_PAUSE);
+        return PendingIntent.getService(this, 3000, i,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private void alert(NotificationManager nm, String msg, String retryUrl) {
@@ -746,8 +791,9 @@ public class DownloadService extends Service {
         j.transcoded = null;
         for (int i = 0; i < urls.size() && !j.cancelled; i++) {
             String suffix = multi ? String.format(Locale.US, "_%02d", i + 1) : "";
-            File tmp = new File(getCacheDir(), "boooo_" + j.slot + "_"
-                    + System.currentTimeMillis() + "_" + i);
+            // v6.0: the .part file is keyed by URL (not slot/time) so the
+            // persisted byte offset keeps matching after a process kill
+            File tmp = new File(getCacheDir(), "boooo_" + Transfer.keyFor(urls.get(i)) + "_" + i);
             File use = tmp; // may be swapped for the remuxed copy (v3.6)
             try {
                 j.savedBytes += robustPipeToFile(j, urls.get(i), info.referer, tmp);
@@ -1081,112 +1127,54 @@ public class DownloadService extends Service {
     }
 
     /** Downloads with up to 3 attempts, resuming from the last received byte on retry. */
+    /**
+     * v6.0 Aurora Core: the resilient transfer lives in Transfer — Range
+     * resume with persistent byte offsets + ETag/Last-Modified source
+     * validation, exponential backoff with jitter, Retry-After respect,
+     * Content-Length verification, SHA-256 streaming, fsync + atomic
+     * .part rename. This adapter maps engine events to notifications/UI
+     * and keeps the legacy exception contract for runJob.
+     */
     private long robustPipeToFile(ActiveJob j, String url, String referer, File target) throws Exception {
-        long offset = 0;
-        Exception last = null;
-        for (int attempt = 1; attempt <= 3 && !j.cancelled; attempt++) {
-            try {
-                OutputStream os = new FileOutputStream(target, offset > 0);
-                long wrote = pipe(j, url, referer, os, offset);
-                return offset + wrote;
-            } catch (Exception e) {
-                if ("cancelled".equals(e.getMessage())) throw e;
-                if (e instanceof LinkExpiredException) throw e;
-                last = e;
-                if ("no-resume".equals(e.getMessage())) { offset = 0; attempt--; continue; }
-                offset = target.length();
-                if (attempt < 3) {
-                    // growing backoff: 1.5s → 3s — CDN errors rarely clear instantly
-                    updateNotif(j, getString(R.string.c_dls_resuming, fmtMB(offset)), -1);
-                    try { Thread.sleep(attempt == 1 ? 1500 : 3000); } catch (InterruptedException ie) { throw e; }
-                }
-            }
-        }
-        throw last == null ? new Exception(getString(R.string.c_dls_failed)) : last;
-    }
-
-    /** Opens the URL following up to 5 redirects (CDNs love to bounce). */
-    private HttpURLConnection follow(String url, String referer, long offset) throws Exception {
-        String current = url;
-        for (int hop = 0; hop < 5; hop++) {
-            HttpURLConnection c = HttpUtil.open(current, HttpUtil.UA_MOBILE, 20000);
-            if (referer != null) c.setRequestProperty("Referer", referer);
-            if (offset > 0) c.setRequestProperty("Range", "bytes=" + offset + "-");
-            int code;
-            try {
-                code = c.getResponseCode();
-            } catch (Exception e) {
-                c.disconnect();
-                throw new Exception(getString(R.string.c_dls_conn_fail));
-            }
-            HttpUtil.storeCookies(current, c); // v3.6: keep CDN sessions warm
-            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                String loc = c.getHeaderField("Location");
-                c.disconnect();
-                if (loc == null) throw new Exception(getString(R.string.c_dls_redirect_no_loc));
-                current = new URL(new URL(current), loc).toString();
-                continue;
-            }
-            if (code == 403 || code == 410) {
-                // signed CDN URLs expire fast — a fresh resolve gets a new one
-                c.disconnect();
-                throw new LinkExpiredException(getString(R.string.c_dls_link_expired));
-            }
-            return c;
-        }
-        throw new Exception(getString(R.string.c_dls_too_many_redirects));
-    }
-
-    /** Streams the body; returns bytes written this pass (for resume math). */
-    private long pipe(ActiveJob j, String url, String referer, OutputStream out,
-            long offset) throws Exception {
-        HttpURLConnection c = follow(url, referer, offset);
-        int code = c.getResponseCode();
-        if (code == 416) { // range beyond file size — treat as complete
-            c.disconnect();
-            try { out.close(); } catch (Exception ignored) {}
-            return 0;
-        }
-        if (code == 200 && offset > 0) { // server ignored the Range header — restart from scratch
-            c.disconnect();
-            throw new Exception("no-resume");
-        }
-        if (code < 200 || code >= 300) {
-            c.disconnect();
-            throw new Exception(getString(R.string.c_dls_http_fail, String.valueOf(code)));
-        }
-        long len = c.getContentLengthLong();
-        long total = code == 206 ? offset + len : len;
-        long startedAt = System.currentTimeMillis();
-        InputStream in = c.getInputStream();
-        byte[] buf = new byte[1 << 16];
-        long done = offset, lastNotif = 0;
-        int n;
+        enforceNetworkPref();
+        File stateFile = new File(getCacheDir(), "eng_" + Transfer.keyFor(url) + ".json");
         try {
-            while ((n = in.read(buf)) > 0) {
-                if (j.cancelled) throw new Exception("cancelled");
-                out.write(buf, 0, n);
-                done += n;
-                long now = System.currentTimeMillis();
-                if (now - lastNotif > 500) {
-                    lastNotif = now;
-                    int pct = total > 0 ? (int) (done * 100 / total) : -1;
-                    double secs = Math.max(0.5, (now - startedAt) / 1000.0);
-                    String speed = String.format(Locale.US, "%.1f MB/s", ((done - offset) / 1048576.0) / secs);
-                    updateNotif(j, total > 0
-                            ? getString(R.string.c_dls_prog_full, fmtMB(done), fmtMB(total), speed)
-                            : getString(R.string.c_dls_prog_partial, fmtMB(done), speed), pct);
-                    // live progress for the floating panel (registered receiver)
-                    broadcastProgress(j, pct);
-                }
+            String sha = Transfer.pipeToFile(url, referer, target, stateFile,
+                    new Transfer.Cb() {
+                        @Override public boolean cancelled() { return j.cancelled; }
+                        @Override public void onProgress(long done, long totalKnown,
+                                double bps, long etaSec, int pct) {
+                            if (done < 0) {
+                                // engine is sleeping out a Retry-After / backoff
+                                updateNotif(j, getString(R.string.c_dls_backoff_wait,
+                                        String.valueOf(Math.max(1, etaSec))), -1);
+                                return;
+                            }
+                            String speed = String.format(Locale.US, "%.1f MB/s",
+                                    bps / 1048576.0);
+                            updateNotif(j, totalKnown > 0
+                                    ? getString(R.string.c_dls_prog_full,
+                                            fmtMB(done), fmtMB(totalKnown), speed)
+                                    : getString(R.string.c_dls_prog_partial,
+                                            fmtMB(done), speed), pct);
+                            broadcastProgressEta(j, pct, Math.round(bps), etaSec);
+                        }
+                    }, 6);
+            j.sha256 = sha;
+            return target.length();
+        } catch (Transfer.Expired e) {
+            throw new LinkExpiredException(getString(R.string.c_dls_link_expired));
+        } catch (Transfer.FatalCode fc) {
+            throw new Exception(getString(R.string.c_dls_http_fail, String.valueOf(fc.code)));
+        } catch (InterruptedException ie) {
+            throw new Exception("cancelled");
+        } catch (java.io.IOException ioe) {
+            String m = ioe.getMessage() == null ? "" : ioe.getMessage();
+            if (m.startsWith("size mismatch") || m.equals("empty body")) {
+                throw new InvalidMediaException(getString(R.string.c_dls_corrupt));
             }
-        } finally {
-            try { in.close(); } catch (Exception ignored) {}
-            try { out.close(); } catch (Exception ignored) {}
-            c.disconnect();
+            throw new Exception(getString(R.string.c_dls_conn_fail));
         }
-        if (total > 0 && done < total) throw new Exception(getString(R.string.c_dls_truncated_conn, fmtMB(done)));
-        return done - offset;
     }
 
     /**
@@ -1305,6 +1293,11 @@ public class DownloadService extends Service {
 
     /** Live progress line for the floating panel chip. */
     private void broadcastProgress(ActiveJob j, int pct) {
+        broadcastProgressEta(j, pct, -1, -1);
+    }
+
+    /** v6.0: progress + REAL measured speed (bytes/s) + ETA in seconds. */
+    private void broadcastProgressEta(ActiveJob j, int pct, long bps, long etaSec) {
         Intent i = new Intent(ACTION_STATE).setPackage(getPackageName());
         i.putExtra(EXTRA_STATE, "progress");
         i.putExtra(EXTRA_MSG, pct >= 0
@@ -1312,6 +1305,8 @@ public class DownloadService extends Service {
                 : getString(R.string.c_dls_prog));
         if (j.srcUrl != null) i.putExtra(EXTRA_SRC_URL, j.srcUrl);
         i.putExtra(EXTRA_SLOT, j.slot);
+        i.putExtra(EXTRA_BPS, bps);
+        i.putExtra(EXTRA_ETA, etaSec);
         sendBroadcast(i);
     }
 
