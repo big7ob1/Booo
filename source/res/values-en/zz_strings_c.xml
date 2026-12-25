@@ -37,9 +37,9 @@
     <string name="c_set_nowm_label">"TikTok without watermark"</string>
     <string name="c_set_nowm_hint">"Prefers the clean copy over the watermarked one"</string>
     <string name="c_set_qdef_label">"Default quality"</string>
-    <string name="c_set_qdef_hint">"Always highest = direct download at the best quality; Ask me = the panel shows the qualities"</string>
+    <string name="c_set_qdef_hint">"Remember mine = the last quality you pick becomes the default (on by default now); Always highest = ignores the preference and grabs the best"</string>
     <string name="c_set_qdef_highest">"Always highest"</string>
-    <string name="c_set_qdef_ask">"Ask me every time"</string>
+    <string name="c_set_qdef_ask">"Remember mine"</string>
     <string name="c_set_eco_label">"Data-saver mode"</string>
     <string name="c_set_eco_hint">"Lightest quality by default to save your data plan"</string>
     <string name="c_set_engine_health_title">"🛡 Anti-blocking system status"</string>
