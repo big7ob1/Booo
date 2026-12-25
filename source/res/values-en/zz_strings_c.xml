@@ -367,4 +367,10 @@
     <string name="c_upd_save_failed">"Couldn't save the update file"</string>
     <string name="c_upd_many_redirects">"Too many redirects"</string>
     <string name="c_upd_install_fail">"Couldn't open the system package installer"</string>
+    <string name="c_st_need_dest">"Old Android — pick a save folder in Settings first"</string>
+    <string name="c_cr_title">"Last recorded crash on this device"</string>
+    <string name="c_cr_copy">"Copy full report"</string>
+    <string name="c_cr_copied">"Crash report copied — send it to the developer"</string>
+    <string name="c_cr_clear">"Clear report"</string>
+    <string name="c_cr_cleared">"Report cleared"</string>
 </resources>
