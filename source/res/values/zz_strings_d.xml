@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v6.2 feature strings: player / library grid / theme mode / audio bitrate /
+     status autosave + WhatsApp + seen filters / platform health -->
+<resources>
+    <!-- ===== player (c_pl_) ===== -->
+    <string name="c_pl_err">المشغل مش قادر يفتح الملف ده</string>
+    <string name="c_pl_back">رجوع</string>
+
+    <!-- ===== library grid + selection (b_lib_) ===== -->
+    <string name="b_lib_grid">شبكة ▦</string>
+    <string name="b_lib_list">قائمة ☰</string>
+    <string name="b_lib_sel_bar">تم تحديد %1$d</string>
+    <string name="b_lib_sel_share">مشاركة</string>
+    <string name="b_lib_sel_del">حذف المحدد</string>
+    <string name="b_lib_sel_exit">إلغاء ✕</string>
+
+    <!-- ===== theme mode (c_set_mode_) ===== -->
+    <string name="c_set_mode_label">المظهر التلقائي</string>
+    <string name="c_set_mode_hint">الوضع الليلي والنهاري بيتبدلوا لوحدهم حسب ساعة جهازك (7ص–7م نهاري)، أو ثبّت وضعك المفضل</string>
+    <string name="c_set_mode_auto">تلقائي ⏰</string>
+    <string name="c_set_mode_night">ليلي 🌙</string>
+    <string name="c_set_mode_day">نهاري ☀️</string>
+
+    <!-- ===== audio bitrate (c_set_abr_) ===== -->
+    <string name="c_set_abr_label">جودة الصوت MP3</string>
+    <string name="c_set_abr_hint">تطبق على تحميل «الصوت فقط» من كل المنصات — 128 خفيف، 320 استوديو</string>
+    <string name="c_set_abr_128">128kbps</string>
+    <string name="c_set_abr_192">192kbps</string>
+    <string name="c_set_abr_320">320kbps</string>
+    <string name="c_dls_audio_fallback">مسار الصوت السريع فشل — بنجرب مسار المنصة…</string>
+
+    <!-- ===== status studio: autosave + whatsapp + seen (c_st_) ===== -->
+    <string name="c_st_autosave_label">حفظ تلقائي للحالات الجديدة</string>
+    <string name="c_st_autosave_hint">أي حالة تظهر في الاستوديو بتتحفظ فورًا في مجلد الحفظ بدون ضغطة</string>
+    <string name="c_st_autosaved">تم حفظ %1$d حالة جديدة تلقائيًا ✓</string>
+    <string name="c_st_wa">واتساب</string>
+    <string name="c_st_wa_none">واتساب مش مثبت — فتحت المشاركة العادية</string>
+    <string name="c_st_f_all">الكل</string>
+    <string name="c_st_f_new">جديد ✦</string>
+    <string name="c_st_f_seen">المشوهدة</string>
+
+    <!-- ===== platform health (c_set_health_) ===== -->
+    <string name="c_set_health_title">حالة المنصات الآن</string>
+    <string name="c_set_health_hint">فحص حي من جهازك لسيرفرات كل منصة — أخضر شغالة، أصفر بطيئة، أحمر معطلة</string>
+    <string name="c_set_health_check">فحص الآن ↻</string>
+    <string name="c_set_health_ok">%1$dms</string>
+    <string name="c_set_health_slow">بطيئة %1$dms</string>
+    <string name="c_set_health_down">معطلة</string>
+    <string name="c_set_health_last">آخر فحص: %1$s</string>
+</resources>
