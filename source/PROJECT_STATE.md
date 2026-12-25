@@ -16,13 +16,13 @@
 - تقاطع أعطال محلي بيطلع في تقرير التشخيص (App.java)
 - Package: `zs.videosaver` — **متغيرهوش أبدًا** (التحديث الذاتي هيبوظ)
 
-## 2) الحالة الحالية (آخر تحديث للملف: بعد إصدار v5.0.1)
+## 2) الحالة الحالية (آخر تحديث للملف: بعد إصدار v5.1)
 
 | البند | القيمة |
 |---|---|
-| النسخة المنشورة | **v5.0.1 — versionCode 24** |
-| تاريخ النشر | 2026-12-23 |
-| عدد ملفات java | 20 |
+| النسخة المنشورة | **v5.1 — versionCode 25** |
+| تاريخ النشر | 2026-12-24 |
+| عدد ملفات java | 26 (20 + 6 كِت NEON الجديدة: Neon, CyberBar, GlitchText, Scanlines, CyberRing, RadarView, NeonCard) |
 | مكان المصدر | `/home/z/my-project/apps/VideoSaver/` |
 | الـAPK المحلي | `/home/z/my-project/download/Boooo.apk` |
 | الريبو العام | `github.com/big7ob1/Booo` (فرع main) |
@@ -30,6 +30,7 @@
 | التوقيع | `/home/z/my-project/scripts/keystore.jks` (باسورد `videosaver2026`) — **نفس المفتاح إلزامي لأي إصدار جديد** |
 
 ### سجل الإصدارات (مختصر)
+- **v5.1** (المنشور 2026-12-24): **NEON://NIGHT-CITY — إعادة تصميم UI/UX سايبر بانك كاملة على كل الشاشات**. كِت مشترك جديد `Neon.java` + 6 Views مخصصة (كلها framework API خالص، واللوبز بتتلغي في onDetachedFromWindow): `CyberBar` (شريط تحميل احترافي: تدرج + شرائط متحركة + مؤشر متوهج + وضع comet غير محدد)، `GlitchText` (RGB-split glitch bursts)، `Scanlines` (نمط CRT + شريط sweep)، `CyberRing` (حلقتان نيون تدوران حول الزر العائم)، `RadarView` (رادار للشاشات الفاضية)، `NeonCard` (كارت نيون: glass + hairline + HUD brackets + ضوء بيلف على الحدود). التغطية: MainActivity (boot HUD مرة لكل عملية، ticker marquee، dlBar حي يقرأ % من broadcast progress، dock entrance، radar فارغ، stagger)، BrowserActivity (pbBrowse بقى CyberBar comet→determinate، الدوك السفلي مثبت في وحدة واحدة مع CTA + insets للنافيجيشن، نبض زر التحميل عند توفر الصفحة)، Library/Settings/Designer (dock_bar.xml مشترك بـ5 تابات نفس الـIDs، تمييز التاب النشط بنقطة نابضة، dock-core من أي شاشة → Main مع extra `ny_go` = لصق ذكي + بدء تلقائي)؛ Settings (كل card() بقى NeonCard، أكورديون متحرك `Neon.expand` مع chevron spin — الفلتر فوري بدون أنيميشن، كارت التحديث sweep+brackets+updBar، نقاط حالة نابضة لصفوف المراقبة، dock)؛ OverlayService (قائمة الضغط الطويل بقى HUD chips بتظهر بالتتابع + إضافة «ملفاتي»، سكانلاين أعلى البانل + probeBar أثناء الفحص، press على chips الجودة). انتقالات: res/anim ny_in/ny_out + `Neon.go/switchTab/back` على كل التنقل. Haptic tick على اللمس (API 26+). strings d_ny_* في values + values-en. CONTRACTS OK + SIGN_OK + badging 25/5.1 + تحقق ثلاثي (update.json 25/5.1 + SHA local=live).
 - **v5.0.1** (المنشور 2026-12-23): **هوتفكس «زر التحديث اختفي»** — تقرير المستخدم بعد تثبيت v5.0. التشخيص: كارت التحديث كان جوه أكورديون «حول Boooo» اللي اتنقل من 06 لـ07 عند إضافة قسم المراقبة، والأكورديون مطوي افتراضيًا (`content GONE` + الفلتر بيفتح القسم الأول بس) — فالزر اختفى بصريًا مش من الكود (كل root.addView سليمة). الإصلاح: كارت التحديث (`cUpd` + `updBtn` + `updStatus` + سطر النسخة) طلع من الأكورديون خالص وبقى **عنصر ثابت أعلى الإعدادات مباشرة تحت pill البحث** — مش بيتأثر بالطي ولا بالبحث أبدًا. قسم 07 فضل فيه سجل التغييرات + إعادة الضبط. فحص رجعي: الـ7 أقسام كلها بتترسم، updBtn مرة واحدة، CONTRACTS OK، badging 24/5.0.1، وتحقق ثلاثي (update.json + raw APK + local SHA متطابقة).
 - **v3.3**: فحص الجودة قبل التحميل (probe) + دولة UA (5 هويات)
 - **v3.4**: طابور تحميل (5) + تقرير تشخيص + سجل قابل للمسح
