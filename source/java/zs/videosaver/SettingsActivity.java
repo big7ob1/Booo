@@ -226,6 +226,26 @@ public class SettingsActivity extends Activity {
         TextView stNote = note(StatusStore.treeUri(this, "st_dest").length() > 0
                 ? getString(R.string.c_st_dest_set) : getString(R.string.c_st_media_path));
         cSt.addView(stNote);
+        // v6.2: auto-save switch — new statuses save themselves on scan
+        TextView autoRow = new TextView(this);
+        Runnable[] autoPaint = new Runnable[1];
+        autoPaint[0] = () -> {
+            boolean on = getSp().getInt("st_autosave", 0) == 1;
+            autoRow.setText((on ? "✅ " : "⬜ ") + getString(R.string.c_st_autosave_label));
+            autoRow.setTextColor(on ? Neon.LIME : 0xFFDCE7F5);
+        };
+        autoRow.setTextSize(14);
+        autoRow.setPadding(dp(4), dp(10), dp(4), dp(4));
+        autoRow.setOnClickListener(v -> {
+            boolean on = getSp().getInt("st_autosave", 0) == 1;
+            getSp().edit().putInt("st_autosave", on ? 0 : 1).apply();
+            autoPaint[0].run();
+            Toast.makeText(this, getString(R.string.c_set_applied), Toast.LENGTH_SHORT).show();
+        });
+        autoRow.setClickable(true);
+        autoPaint[0].run();
+        cSt.addView(autoRow);
+        cSt.addView(note(getString(R.string.c_st_autosave_hint)));
         root.addView(cSt);
 
         // ================= v6.0.2: last-crash card =================
@@ -324,9 +344,14 @@ public class SettingsActivity extends Activity {
         }
         cTheme.addView(row);
         gLook.content.addView(cTheme);
-        switchRow(gLook, getString(R.string.c_set_dark_label), getString(R.string.c_set_dark_hint), "dark", v -> {
-            Toast.makeText(this, getString(R.string.c_set_applied), Toast.LENGTH_SHORT).show();
-        });
+        // v6.2: the old dark switch became the automatic day/night clock —
+        // auto follows the device time (7am–7pm day), night/day pin a fixed mode
+        chipsRow(gLook, getString(R.string.c_set_mode_label), getString(R.string.c_set_mode_hint),
+                new String[]{getString(R.string.c_set_mode_auto), getString(R.string.c_set_mode_night),
+                        getString(R.string.c_set_mode_day)},
+                "thememode", new int[]{0, 1, 2}, () -> {
+                    Toast.makeText(this, getString(R.string.c_set_applied), Toast.LENGTH_SHORT).show();
+                });
         // v5.0: in-app language — Arabic values are the default, English in values-en
         LinearLayout cLang = card(cardColor(), 14);
         cLang.addView(title(getString(R.string.c_set_lang_title), 14, true));
@@ -383,6 +408,11 @@ public class SettingsActivity extends Activity {
                 new String[]{getString(R.string.c_set_qdef_highest), getString(R.string.c_set_qdef_ask)},
                 "qdef", new int[]{0, 1}, null);
         switchRow(gEngine, getString(R.string.c_set_eco_label), getString(R.string.c_set_eco_hint), "eco", null);
+        // v6.2: MP3 bitrate for audio-only downloads (128/192/320)
+        chipsRow(gEngine, getString(R.string.c_set_abr_label), getString(R.string.c_set_abr_hint),
+                new String[]{getString(R.string.c_set_abr_128), getString(R.string.c_set_abr_192),
+                        getString(R.string.c_set_abr_320)},
+                "audio_bitrate", new int[]{0, 1, 2}, null);
         // engine health line (was a standalone card)
         LinearLayout cHp = card(cardColor(), 14);
         cHp.addView(title(getString(R.string.c_set_engine_health_title), 14, true));
@@ -692,11 +722,148 @@ public class SettingsActivity extends Activity {
         gWatch.hay += " افحص الآن حسابات متابعة قائمة";
         root.addView(gWatch.wrap);
 
+        // ================= 07 — حالة المنصات (v6.2) =================
+        // Live reachability check per platform, measured from THIS device —
+        // green = up (fast), yellow = slow, red = no answer. Cached with a
+        // timestamp so the section opens instantly and refreshes on demand.
+        Group gHealth = section("07", getString(R.string.c_set_health_title));
+        LinearLayout cHealth = card(cardColor(), 14);
+        cHealth.addView(title(getString(R.string.c_set_health_title), 14, true));
+        cHealth.addView(note(getString(R.string.c_set_health_hint)));
+        TextView healthStamp = note("");
+        LinearLayout healthRows = new LinearLayout(this);
+        healthRows.setOrientation(LinearLayout.VERTICAL);
+        final java.util.Map<String, TextView> healthDots = new java.util.HashMap<>();
+        final java.util.Map<String, TextView> healthInfo = new java.util.HashMap<>();
+        final String[][] HEALTH = {
+                {"TIKTOK", "https://www.tikwm.com/"},
+                {"TWITTER", "https://api.fxtwitter.com/"},
+                {"INSTAGRAM", "https://dwnld.nichind.dev/"},
+                {"YOUTUBE", "https://api.piped.private.coffee/"},
+                {"FACEBOOK", "https://www.facebook.com/"},
+                {"VIMEO", "https://vimeo.com/"},
+                {"PINTEREST", "https://www.pinterest.com/"},
+                {"REDDIT", "https://www.reddit.com/"},
+                {"LIKEE", "https://likee.video/"}};
+        for (String[] hRow : HEALTH) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(4), dp(8), dp(4), dp(8));
+            TextView dot = new TextView(this);
+            dot.setText("●");
+            dot.setTextSize(14);
+            dot.setTextColor(0xFF5A6B85);
+            r.addView(dot);
+            TextView name = new TextView(this);
+            name.setText(LinkDetector.platformName(
+                    LinkDetector.Platform.valueOf(hRow[0])));
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(13.5f);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            nlp.leftMargin = dp(10);
+            name.setLayoutParams(nlp);
+            r.addView(name);
+            TextView info = new TextView(this);
+            info.setTextColor(Neon.DIM);
+            info.setTextSize(12);
+            info.setText("…");
+            r.addView(info);
+            healthDots.put(hRow[0], dot);
+            healthInfo.put(hRow[0], info);
+            healthRows.addView(r);
+        }
+        cHealth.addView(healthRows);
+        TextView hCheckBtn = new TextView(this);
+        checkBtn.setText(getString(R.string.c_set_health_check));
+        checkBtn.setTextColor(Color.WHITE);
+        checkBtn.setTextSize(14);
+        checkBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        checkBtn.setGravity(Gravity.CENTER);
+        checkBtn.setPadding(dp(16), dp(11), dp(16), dp(11));
+        GradientDrawable hbg = new GradientDrawable();
+        hbg.setCornerRadius(dp(14));
+        hbg.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
+        hCheckBtn.setBackground(hbg);
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cblp.topMargin = dp(10);
+        hCheckBtn.setLayoutParams(cblp);
+        cHealth.addView(hCheckBtn);
+        healthStamp.setTextColor(Neon.DIM);
+        cHealth.addView(healthStamp);
+        Runnable[] healthRun = new Runnable[1];
+        healthRun[0] = () -> {
+            hCheckBtn.setEnabled(false);
+            java.util.concurrent.ExecutorService pool =
+                    java.util.concurrent.Executors.newFixedThreadPool(4);
+            for (String[] hRow : HEALTH) {
+                pool.execute(() -> {
+                    long ms = -1;
+                    try {
+                        long t0 = System.currentTimeMillis();
+                        java.net.HttpURLConnection hc = (java.net.HttpURLConnection)
+                                new java.net.URL(hRow[1]).openConnection();
+                        hc.setRequestMethod("GET");
+                        hc.setConnectTimeout(6000);
+                        hc.setReadTimeout(6000);
+                        hc.setRequestProperty("User-Agent", HttpUtil.UA_BOT);
+                        int code = hc.getResponseCode();
+                        hc.disconnect();
+                        if (code > 0) ms = System.currentTimeMillis() - t0;
+                    } catch (Exception ignored) {}
+                    final long fms = ms;
+                    runOnUiThread(() -> {
+                        TextView d = healthDots.get(hRow[0]);
+                        TextView i = healthInfo.get(hRow[0]);
+                        if (d == null) return;
+                        if (fms < 0) {
+                            d.setTextColor(0xFFFF3B5C);
+                            i.setText(getString(R.string.c_set_health_down));
+                            i.setTextColor(0xFFFF6B81);
+                        } else if (fms > 2500) {
+                            d.setTextColor(0xFFFFC53D);
+                            i.setText(getString(R.string.c_set_health_slow,
+                                    String.valueOf(fms)));
+                            i.setTextColor(0xFFFFC53D);
+                        } else {
+                            d.setTextColor(Neon.LIME);
+                            i.setText(getString(R.string.c_set_health_ok,
+                                    String.valueOf(fms)));
+                            i.setTextColor(Neon.LIME);
+                        }
+                    });
+                });
+            }
+            pool.shutdown();
+            long now = System.currentTimeMillis();
+            getSp().edit().putLong("health_last", now).apply();
+            String when = new java.text.SimpleDateFormat("dd/MM HH:mm",
+                    java.util.Locale.getDefault()).format(new java.util.Date(now));
+            runOnUiThread(() -> {
+                healthStamp.setText(getString(R.string.c_set_health_last, when));
+                hCheckBtn.setEnabled(true);
+            });
+        };
+        hCheckBtn.setOnClickListener(v -> healthRun[0].run());
+        long lastH = getSp().getLong("health_last", 0);
+        if (lastH > 0) {
+            healthStamp.setText(getString(R.string.c_set_health_last,
+                    new java.text.SimpleDateFormat("dd/MM HH:mm",
+                            java.util.Locale.getDefault()).format(new java.util.Date(lastH))));
+            // instant colors from the last cached run are not stored per row —
+            // the dots stay neutral until the next check (cheap + honest)
+        }
+        gHealth.content.addView(cHealth);
+        gHealth.hay += " حالة المنصات فحص سيرفرات صحة health";
+        root.addView(gHealth.wrap);
+
         // ================= 07 — حول Boooo =================
         // v5.0.1: the self-update card lives in a FIXED slot above the
         // accordion now (user reported it "disappeared" inside the collapsed,
         // renumbered section) — this section keeps changelog + reset only
-        Group gAbout = section("07", getString(R.string.c_set_sec7_about));
+        Group gAbout = section("08", getString(R.string.c_set_sec7_about));
         // changelog + reset (was "عن التطبيق" card)
         LinearLayout cMisc = new LinearLayout(this);
         cMisc.setOrientation(LinearLayout.VERTICAL);
@@ -759,6 +926,7 @@ public class SettingsActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
+        Night.apply(this); // v6.2 auto day/night background
         // v6.0.1: dock indices grew with the Status tab — settings is index 4
         Neon.dock(this, 4, () -> {
             Intent i = new Intent(this, MainActivity.class)
@@ -1044,7 +1212,19 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
-        sb.append("v6.1 — اللمسة الاحترافية: شعار Boooo الجديد في أعلى الرئيسية (سهم تحميل ")
+        sb.append("v6.2 — الحزمة الكبيرة (12 ميزة من اقتراحاتك): (1) مشغل داخلي جديد — ")
+                .append("أي فيديو أو صوت بيتفتح جوه التطبيق بأزرار تشغيل وسحب للتقديم وأخفاء ")
+                .append("تلقائي للأدوات. (2) ملفياتي بقت ليها عرض شبكة بمصغرات + تحديد متعدد ")
+                .append("للمشاركة والحذف بضغطة. (3) مظهر تلقائي نهار/ليل حسب ساعة جهازك، مع ")
+                .append("تثبيت وضعك المفضل. (4) يوتيوب بقى مدعوم عبر شبكة مثيلات Piped وInvidious ")
+                .append("بتفشل أوتوماتيك لمثيل سليم. (5) صور كاروسيل انستجرام بتنزل كلها مش ")
+                .append("الفيتو بس. (6) جودة صوت MP3 بتختارها (128/192/320). (7) آخر جودة فيديو ")
+                .append("اخترتها بقت هي الافتراضي. (8) حفظ تلقائي للحالات الجديدة فور ظهورها ")
+                .append("(اختياري). (9) إشعار المراقبة بقى بالصورة المصغرة الحقيقية. (10) زر ")
+                .append("واتساب مباشر في معاينة الحالات. (11) فلتر جديد/مشوهدة في الحالات + عدّاد ")
+                .append("أحمر على التاب. (12) قسم «حالة المنصات» في الإعدادات بيفحص سيرفرات كل ")
+                .append("منصة حيًا من جهازك\n\n");
+                sb.append("v6.1 — اللمسة الاحترافية: شعار Boooo الجديد في أعلى الرئيسية (سهم تحميل ")
                 .append("بحلقة مدارية على تدرج Aurora) بدل الصورة الشخصية — صورتك فضلنا ")
                 .append("في صفحة المصمم بس. العنوان الرئيسي بقى أوضح «حمّل أي فيديو من أي ")
                 .append("منصة»، وقسم آخر التنزيلات بقى معاينة مضغوطة من 3 صفوف مع زر «عرض ")
@@ -1402,7 +1582,8 @@ public class SettingsActivity extends Activity {
         row.setGravity(Gravity.CENTER);
         row.setPadding(0, dp(8), 0, 0);
         int sel = getSp().getInt(key, key.equals("pace") || key.equals("bubble_size")
-                || key.equals("hist_max") ? 1 : 0);
+                || key.equals("hist_max") || key.equals("qdef") || key.equals("audio_bitrate")
+                ? 1 : 0);
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             TextView chip = new TextView(this);
