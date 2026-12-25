@@ -68,6 +68,36 @@ public final class StatusStore {
         prefs(c).edit().putStringSet("st_saved_set", s).apply();
     }
 
+    // ---- v6.2 seen registry (watched/unwatched filter + the dock badge) ----
+    // A saved status counts as seen too — "new" means untouched by the user.
+
+    public static boolean isSeen(Context c, String name) {
+        return prefs(c).getStringSet("st_seen_set", new HashSet<>()).contains(name)
+                || isSaved(c, name);
+    }
+
+    public static void markSeen(Context c, String name) {
+        Set<String> s = new HashSet<>(prefs(c)
+                .getStringSet("st_seen_set", new HashSet<>()));
+        s.add(name);
+        prefs(c).edit().putStringSet("st_seen_set", s).apply();
+    }
+
+    /** Items the user never opened or saved — drives the badge on the dock. */
+    public static int unseenCount(Context c, List<Item> items) {
+        int n = 0;
+        for (Item it : items) if (!isSeen(c, it.name)) n++;
+        return n;
+    }
+
+    public static void storeUnseen(Context c, int n) {
+        prefs(c).edit().putInt("st_unseen_count", n).apply();
+    }
+
+    public static int storedUnseen(Context c) {
+        return prefs(c).getInt("st_unseen_count", 0);
+    }
+
     // ---- the scanner ----
 
     /** Whitelisted media extensions (anything else is ignored). */
