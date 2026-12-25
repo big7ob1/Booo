@@ -40,6 +40,7 @@ public class BrowserActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_browser);
+        Night.apply(this); // v6.2 auto day/night background
         wv = findViewById(R.id.webview);
         urlInput = findViewById(R.id.urlInput);
         pb = findViewById(R.id.pbBrowse);
