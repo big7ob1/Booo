@@ -102,7 +102,8 @@ public class OverlayService extends Service {
         edgeMode = sp.getInt("edge", 1);
         themeColor = SettingsActivity.THEME_COLORS[
                 Math.max(0, Math.min(SettingsActivity.THEME_COLORS.length - 1, sp.getInt("theme", 0)))];
-        darkMode = sp.getInt("dark", 0) == 1;
+        // v6.2: the dark switch became the automatic day/night clock
+        darkMode = Night.dark(this);
         // v5.0: panel appearance — 0 follows the theme, 1 always light glass,
         // 2 always dark glass (settings section 04)
         int pm = sp.getInt("panel_mode", 0);
@@ -744,8 +745,10 @@ public class OverlayService extends Service {
             int pre = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(qKey, -1);
             // eco mode: default to the lightest rendition to save data
             boolean eco = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("eco", 0) == 1;
+            // v6.2 F10: preferred quality is remembered and applied by default —
+            // "أعلى جودة" still wins when the user picks it in settings (qdef=0)
             int preIdx = eco ? list.size() - 1
-                    : getSharedPreferences(PREFS, MODE_PRIVATE).getInt("qdef", 0) == 1
+                    : getSharedPreferences(PREFS, MODE_PRIVATE).getInt("qdef", 1) == 1
                     && pre >= 0 && pre < list.size() ? pre : 0;
             for (int vi = 0; vi < list.size(); vi++) {
                 final int fVi = vi;
