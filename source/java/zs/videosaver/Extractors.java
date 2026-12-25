@@ -251,6 +251,7 @@ public final class Extractors {
         if (p == LinkDetector.Platform.LIKEE) return likee(url, ctx);
         if (p == LinkDetector.Platform.STREAMABLE) return streamable(url, ctx);
         if (p == LinkDetector.Platform.TUMBLR) return tumblr(url, ctx);
+        if (p == LinkDetector.Platform.YOUTUBE) return youtube(url, ctx);
         throw new Exception("المنصة غير مدعومة — " + LinkDetector.supportedList() + " فقط");
     }
 
@@ -266,6 +267,7 @@ public final class Extractors {
             case LIKEE: return "likee";
             case STREAMABLE: return "streamable";
             case TUMBLR: return "tumblr";
+            case YOUTUBE: return "youtube";
             default: return "unknown";
         }
     }
@@ -280,7 +282,248 @@ public final class Extractors {
         if (p == LinkDetector.Platform.TIKTOK) return tikTokVariants(url);
         if (p == LinkDetector.Platform.TWITTER) return twitterVariants(url);
         if (p == LinkDetector.Platform.INSTAGRAM) return instagramVariants(url, ctx);
+        if (p == LinkDetector.Platform.YOUTUBE) return youtubeVariants(url);
         throw new Exception("مفيش جودات متعددة للمنصة دي — الافتراضي هو الأفضل");
+    }
+
+    // ================= v6.2: YouTube — Piped / Invidious multi-instance =================
+
+    /** Open Piped API instances — healthy ones first, cooling hosts last. */
+    private static final String[] PIPED_HOSTS = {
+            "https://api.piped.private.coffee",
+            "https://pipedapi.adminforge.de",
+            "https://pipedapi.kavin.rocks",
+            "https://pipedapi.leptons.xyz"};
+
+    /** Open Invidious API instances — the second ring behind Piped. */
+    private static final String[] INVIDIOUS_HOSTS = {
+            "https://invidious.f5.si",
+            "https://inv.nadeko.net",
+            "https://yewtu.be"};
+
+    /** host → backoff-until (same contract as COBALT_BACKOFF). */
+    private static final java.util.Map<String, Long> YT_BACKOFF = new HashMap<>();
+
+    private static List<String> ytOrder(String[] hosts) {
+        List<String> all = new ArrayList<>();
+        for (String h : hosts) all.add(h);
+        java.util.Collections.sort(all, (a, b) -> Long.compare(
+                ytBackoff(a), ytBackoff(b)));
+        return all;
+    }
+
+    private static long ytBackoff(String host) {
+        synchronized (YT_BACKOFF) {
+            Long t = YT_BACKOFF.get(host);
+            return t == null ? 0L : t;
+        }
+    }
+
+    private static void ytCool(String host) {
+        synchronized (YT_BACKOFF) {
+            long prev = ytBackoff(host);
+            long now = System.currentTimeMillis();
+            YT_BACKOFF.put(host, Math.min(Math.max(prev, now) + 3 * 60_000L, now + 10 * 60_000L));
+        }
+    }
+
+    /** "720p" → 720, "LBRY" → 1080 (odysee streams are typically 1080-class). */
+    private static int ytHeight(String quality) {
+        if (quality == null) return 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d{3,4})").matcher(quality);
+        if (m.find()) return Integer.parseInt(m.group(1));
+        return quality.toLowerCase().contains("lbry") ? 1080 : 0;
+    }
+
+    private static String pipedUrl(JSONObject j) {
+        return j.optString("url", "");
+    }
+
+    /** One Piped host: parse muxed mp4 (video+audio in one file) + best audio. */
+    private static VideoInfo pipedResolve(String vid, String host) throws Exception {
+        String body = HttpUtil.getString(host + "/streams/" + vid, UA_DESKTOP);
+        JSONObject j = new JSONObject(body);
+        JSONArray vs = j.optJSONArray("videoStreams");
+        String bestUrl = null, bestQ = "";
+        int bestH = 0;
+        if (vs != null) {
+            for (int i = 0; i < vs.length(); i++) {
+                JSONObject v = vs.optJSONObject(i);
+                if (v == null) continue;
+                if (v.optBoolean("videoOnly", false)) continue; // DASH — no audio track
+                String mime = v.optString("mimeType", "");
+                String u = pipedUrl(v);
+                if (isBlank(u) || u.contains(".m3u8")) continue;
+                int h = ytHeight(v.optString("quality", ""));
+                // muxed mp4 first; a direct LBRY mp4 is equally complete
+                boolean mp4 = mime.contains("video/mp4");
+                if (!mp4 && !u.contains("odycdn.com")) continue;
+                if (h >= bestH) { bestH = h; bestQ = v.optString("quality", ""); bestUrl = u; }
+            }
+        }
+        JSONArray as = j.optJSONArray("audioStreams");
+        String audio = null;
+        long aBit = 0;
+        if (as != null) {
+            for (int i = 0; i < as.length(); i++) {
+                JSONObject a = as.optJSONObject(i);
+                if (a == null) continue;
+                String u = pipedUrl(a);
+                String mime = a.optString("mimeType", "");
+                if (isBlank(u)) continue;
+                if (!mime.contains("mp4") && !mime.contains("m4a")) continue;
+                long b = a.optLong("bitrate", 0);
+                if (b >= aBit) { aBit = b; audio = u; }
+            }
+        }
+        if (isBlank(bestUrl) && isBlank(audio))
+            throw new Exception("يوتيوب: مفيش نسخة قابلة للتحميل من المثيل");
+        VideoInfo vi = new VideoInfo(isBlank(bestUrl) ? audio : bestUrl,
+                j.optString("title", ""), null, j.optString("thumbnailUrl", ""));
+        if (!isBlank(bestUrl)) {
+            vi.audioUrl = audio;
+        } else {
+            vi.kind = "audio";
+        }
+        return vi;
+    }
+
+    /** One Invidious host: formatStreams = muxed (itag 18/22 …). */
+    private static VideoInfo invidiousResolve(String vid, String host) throws Exception {
+        String body = HttpUtil.getString(host + "/api/v1/videos/" + vid, UA_DESKTOP);
+        JSONObject j = new JSONObject(body);
+        if (j.optJSONArray("formatStreams") == null && j.optJSONArray("adaptiveFormats") == null)
+            throw new Exception("يوتيوب: الرد بدون تنسيقات — محجوب");
+        JSONArray fs = j.optJSONArray("formatStreams");
+        String bestUrl = null, bestQ = "";
+        int bestH = 0;
+        if (fs != null) {
+            for (int i = 0; i < fs.length(); i++) {
+                JSONObject f = fs.optJSONObject(i);
+                if (f == null) continue;
+                String u = f.optString("url", "");
+                if (isBlank(u)) continue;
+                if (u.contains("videoplayback") && !u.contains("local=true")) u += "&local=true";
+                int h = ytHeight(f.optString("resolution", ""));
+                if (h >= bestH) { bestH = h; bestQ = f.optString("resolution", ""); bestUrl = u; }
+            }
+        }
+        JSONArray af = j.optJSONArray("adaptiveFormats");
+        String audio = null;
+        long aBit = 0;
+        if (af != null) {
+            for (int i = 0; i < af.length(); i++) {
+                JSONObject a = af.optJSONObject(i);
+                if (a == null) continue;
+                String type = a.optString("type", "");
+                String u = a.optString("url", "");
+                if (isBlank(u) || !type.contains("audio/mp4")) continue;
+                if (u.contains("videoplayback") && !u.contains("local=true")) u += "&local=true";
+                long b = a.optLong("bitrate", 0);
+                if (b >= aBit) { aBit = b; audio = u; }
+            }
+        }
+        if (isBlank(bestUrl) && isBlank(audio))
+            throw new Exception("يوتيوب: مفيش نسخة مدمجة متاحة");
+        String thumb = "";
+        JSONArray th = j.optJSONArray("videoThumbnails");
+        if (th != null && th.length() > 0) thumb = th.optJSONObject(0).optString("url", "");
+        VideoInfo vi = new VideoInfo(isBlank(bestUrl) ? audio : bestUrl,
+                j.optString("title", ""), null, thumb);
+        if (!isBlank(bestUrl)) vi.audioUrl = audio; else vi.kind = "audio";
+        return vi;
+    }
+
+    private static VideoInfo youtube(String url, Context ctx) throws Exception {
+        String vid = LinkDetector.youtubeId(url);
+        if (vid == null) throw new Exception("يوتيوب: رابط غير مفهوم");
+        List<Backend> chain = new ArrayList<>();
+        for (String h : PIPED_HOSTS) {
+            final String host = h;
+            chain.add(new Backend("piped:" + h, () -> pipedResolve(vid, host)));
+        }
+        for (String h : INVIDIOUS_HOSTS) {
+            final String host = h;
+            chain.add(new Backend("inv:" + h, () -> invidiousResolve(vid, host)));
+        }
+        return runChain(ctx, "youtube", chain.toArray(new Backend[0]));
+    }
+
+    /** Muxed renditions best-first — the quality picker feeds on this. */
+    private static List<Variant> youtubeVariants(String url) throws Exception {
+        String vid = LinkDetector.youtubeId(url);
+        if (vid == null) throw new Exception("يوتيوب: رابط غير مفهوم");
+        Exception last = new Exception("بدون مثيل حي");
+        for (String host : ytOrder(PIPED_HOSTS)) {
+            try {
+                String body = HttpUtil.getString(host + "/streams/" + vid, UA_DESKTOP);
+                JSONObject j = new JSONObject(body);
+                JSONArray vs = j.optJSONArray("videoStreams");
+                List<Variant> out = new ArrayList<>();
+                if (vs != null) {
+                    for (int i = 0; i < vs.length(); i++) {
+                        JSONObject v = vs.optJSONObject(i);
+                        if (v == null || v.optBoolean("videoOnly", false)) continue;
+                        String u = pipedUrl(v);
+                        if (isBlank(u) || u.contains(".m3u8")) continue;
+                        if (!v.optString("mimeType", "").contains("video/mp4")
+                                && !u.contains("odycdn.com")) continue;
+                        String q = v.optString("quality", "فيديو");
+                        out.add(new Variant(u, "YouTube " + q, 0));
+                    }
+                }
+                if (!out.isEmpty()) {
+                    out.sort((a, b) -> Integer.compare(ytHeight(b.label), ytHeight(a.label)));
+                    return out;
+                }
+                throw new Exception("بدون نسخ مدمجة");
+            } catch (Exception e) {
+                last = e;
+                ytCool(host);
+            }
+        }
+        throw last;
+    }
+
+    /**
+     * v6.2 audio quality: asks a cobalt instance for the post's sound track
+     * re-encoded as MP3 at the chosen bitrate (128/192/320) — used before the
+     * platform's own audio track in the audio-only flow.
+     */
+    public static String cobaltAudio(String pageUrl, int bitrate) throws Exception {
+        Exception last = new Exception("بدون سيرفر وسيط");
+        for (String host : cobaltOrder()) {
+            try {
+                Map<String, String> h = new HashMap<>();
+                h.put("Accept", "application/json");
+                h.put("Content-Type", "application/json");
+                String body = HttpUtil.postForm(host, UA_DESKTOP, h,
+                        "{\"url\":" + JSONObject.quote(pageUrl)
+                                + ",\"downloadMode\":\"audio\",\"audioFormat\":\"mp3\""
+                                + ",\"audioBitrate\":\"" + bitrate + "\"}");
+                JSONObject j = new JSONObject(body);
+                String st = j.optString("status", "");
+                if ("tunnel".equals(st) || "redirect".equals(st)) {
+                    String u = j.optString("url", "");
+                    if (isBlank(u)) throw new Exception("سيرفر بدون رابط");
+                    if (u.startsWith("/")) u = host + u.substring(1);
+                    synchronized (COBALT_BACKOFF) { COBALT_BACKOFF.remove(host); }
+                    return u;
+                }
+                JSONObject err = j.optJSONObject("error");
+                throw new Exception("سيرفر وسيط: " + (err == null ? st : err.optString("code", st)));
+            } catch (Exception e) {
+                last = e;
+                synchronized (COBALT_BACKOFF) {
+                    long prev = cobaltBackoff(host);
+                    long now = System.currentTimeMillis();
+                    COBALT_BACKOFF.put(host, Math.min(
+                            Math.max(prev, now) + 5 * 60_000L, now + 10 * 60_000L));
+                }
+            }
+        }
+        throw last;
     }
 
     /**
@@ -1372,6 +1615,11 @@ public final class Extractors {
             if (v == null) v = firstHtmlVideo(html);
             if (v == null) v = firstPlayable(flatUnescape(html));
             if (v == null) v = firstPlayable(html);
+            if (v == null) {
+                // v6.2: photo carousel through the embed blob — display_url slides
+                VideoInfo imgs = embedContextImages(html);
+                if (imgs != null) return imgs;
+            }
             if (v != null) {
                 VideoInfo vi = new VideoInfo(v, "", "https://www.instagram.com/", thumb.toString());
                 attachIgAudio(vi, html);
@@ -1379,6 +1627,51 @@ public final class Extractors {
             }
         }
         throw new Exception(lastErr);
+    }
+
+    /** v6.2: photo-carousel fallback for the embed blob — same shapes as
+     * embedContextVideo but collects display_url images instead of video. */
+    private static VideoInfo embedContextImages(String html) {
+        Matcher m = P_EMBED_INIT.matcher(html);
+        if (!m.find()) return null;
+        JSONObject wrapper;
+        try { wrapper = new JSONObject(m.group(1)); } catch (Exception e) { return null; }
+        String cj = wrapper.optString("contextJSON", "");
+        if (isBlank(cj)) return null;
+        JSONObject data;
+        try { data = new JSONObject(cj); } catch (Exception e) { return null; }
+        JSONObject g = data.optJSONObject("gql_data");
+        JSONObject sm = null;
+        if (g != null) {
+            sm = g.optJSONObject("shortcode_media");
+            if (sm == null) sm = g.optJSONObject("xdt_shortcode_media");
+        }
+        if (sm == null) return null;
+        if (!isBlank(sm.optString("video_url", "")) || !isBlank(largestVideoVersion(sm)))
+            return null; // it is a video post — the video backends own it
+        List<String> imgs = new ArrayList<>();
+        String first = sm.optString("display_url", "");
+        if (!isBlank(first)) imgs.add(first);
+        JSONObject sc = sm.optJSONObject("edge_sidecar_to_children");
+        JSONArray edges = sc == null ? null : sc.optJSONArray("edges");
+        if (edges != null) {
+            for (int i = 0; i < edges.length(); i++) {
+                JSONObject node = edges.optJSONObject(i) == null ? null
+                        : edges.optJSONObject(i).optJSONObject("node");
+                if (node == null) continue;
+                if (!isBlank(node.optString("video_url", ""))
+                        || !isBlank(largestVideoVersion(node))) return null;
+                String img = node.optString("display_url", "");
+                if (isBlank(img)) img = node.optString("thumbnail_src", "");
+                if (!isBlank(img)) imgs.add(img);
+            }
+        }
+        if (imgs.isEmpty()) return null;
+        VideoInfo vi = new VideoInfo(imgs.get(0), igCaption(sm),
+                "https://www.instagram.com/", imgs.get(0));
+        vi.kind = "image";
+        for (int i = 1; i < imgs.size(); i++) vi.addExtra(imgs.get(i));
+        return vi;
     }
 
     /** Full browser header set — IG serves degraded embeds to bare-UA clients. */
@@ -1642,14 +1935,40 @@ public final class Extractors {
         JSONObject sc = sm.optJSONObject("edge_sidecar_to_children");
         JSONArray edges = sc == null ? null : sc.optJSONArray("edges");
         if (edges != null) {
+            List<String> carImgs = new ArrayList<>();
+            String firstImg = null;
+            boolean hasVideo = false;
             for (int i = 0; i < edges.length(); i++) {
                 JSONObject node = edges.optJSONObject(i) == null ? null
                         : edges.getJSONObject(i).optJSONObject("node");
                 if (node == null) continue;
                 String u = node.optString("video_url", "");
                 if (isBlank(u)) u = largestVideoVersion(node);
-                if (!isBlank(u)) {
-                    return new VideoInfo(u, igCaption(sm), "https://www.instagram.com/", thumbFrom(node));
+                if (!isBlank(u)) { hasVideo = true; break; }
+                String img = node.optString("display_url", "");
+                if (isBlank(img)) img = node.optString("thumbnail_src", "");
+                if (!isBlank(img)) {
+                    if (firstImg == null) firstImg = img; else carImgs.add(img);
+                }
+            }
+            // v6.2: photo carousel — every slide downloads as an image post
+            if (!hasVideo && firstImg != null) {
+                VideoInfo vi = new VideoInfo(firstImg, igCaption(sm),
+                        "https://www.instagram.com/", firstImg);
+                vi.kind = "image";
+                for (String img : carImgs) vi.addExtra(img);
+                return vi;
+            }
+            if (hasVideo) {
+                for (int i = 0; i < edges.length(); i++) {
+                    JSONObject node = edges.optJSONObject(i) == null ? null
+                            : edges.getJSONObject(i).optJSONObject("node");
+                    if (node == null) continue;
+                    String u = node.optString("video_url", "");
+                    if (isBlank(u)) u = largestVideoVersion(node);
+                    if (!isBlank(u)) {
+                        return new VideoInfo(u, igCaption(sm), "https://www.instagram.com/", thumbFrom(node));
+                    }
                 }
             }
         }
