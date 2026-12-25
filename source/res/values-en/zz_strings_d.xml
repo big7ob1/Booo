@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v6.2 feature strings (English) -->
+<resources>
+    <!-- ===== player (c_pl_) ===== -->
+    <string name="c_pl_err">The player cannot open this file</string>
+    <string name="c_pl_back">Back</string>
+
+    <!-- ===== library grid + selection (b_lib_) ===== -->
+    <string name="b_lib_grid">Grid ▦</string>
+    <string name="b_lib_list">List ☰</string>
+    <string name="b_lib_sel_bar">%1$d selected</string>
+    <string name="b_lib_sel_share">Share</string>
+    <string name="b_lib_sel_del">Delete selected</string>
+    <string name="b_lib_sel_exit">Cancel ✕</string>
+
+    <!-- ===== theme mode (c_set_mode_) ===== -->
+    <string name="c_set_mode_label">Automatic look</string>
+    <string name="c_set_mode_hint">Day and night switch on their own by the device clock (7am–7pm day), or pin a fixed mode</string>
+    <string name="c_set_mode_auto">Auto ⏰</string>
+    <string name="c_set_mode_night">Night 🌙</string>
+    <string name="c_set_mode_day">Day ☀️</string>
+
+    <!-- ===== audio bitrate (c_set_abr_) ===== -->
+    <string name="c_set_abr_label">MP3 audio quality</string>
+    <string name="c_set_abr_hint">Applies to "audio only" downloads from every platform — 128 light, 320 studio</string>
+    <string name="c_set_abr_128">128kbps</string>
+    <string name="c_set_abr_192">192kbps</string>
+    <string name="c_set_abr_320">320kbps</string>
+    <string name="c_dls_audio_fallback">Fast audio path failed — trying the platform route…</string>
+
+    <!-- ===== status studio: autosave + whatsapp + seen (c_st_) ===== -->
+    <string name="c_st_autosave_label">Auto-save new statuses</string>
+    <string name="c_st_autosave_hint">Any status that appears in the studio is saved instantly to your folder, no tap needed</string>
+    <string name="c_st_autosaved">Auto-saved %1$d new statuses ✓</string>
+    <string name="c_st_wa">WhatsApp</string>
+    <string name="c_st_wa_none">WhatsApp is not installed — opened the regular share sheet</string>
+    <string name="c_st_f_all">All</string>
+    <string name="c_st_f_new">New ✦</string>
+    <string name="c_st_f_seen">Seen</string>
+
+    <!-- ===== platform health (c_set_health_) ===== -->
+    <string name="c_set_health_title">Platform status now</string>
+    <string name="c_set_health_hint">Live check from your device against every platform — green up, yellow slow, red down</string>
+    <string name="c_set_health_check">Check now ↻</string>
+    <string name="c_set_health_ok">%1$dms</string>
+    <string name="c_set_health_slow">Slow %1$dms</string>
+    <string name="c_set_health_down">Down</string>
+    <string name="c_set_health_last">Last check: %1$s</string>
+</resources>
