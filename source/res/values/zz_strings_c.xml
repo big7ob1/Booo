@@ -367,4 +367,10 @@
     <string name="c_upd_save_failed">"تعذر حفظ ملف التحديث"</string>
     <string name="c_upd_many_redirects">"عدد كبير من عمليات إعادة التوجيه"</string>
     <string name="c_upd_install_fail">"تعذر فتح مثبت الحزم على الجهاز"</string>
+    <string name="c_st_need_dest">"أندرويد قديم — اختر مجلد الحفظ من الإعدادات أولًا"</string>
+    <string name="c_cr_title">"⚠ آخر انهيار مسجل على الجهاز"</string>
+    <string name="c_cr_copy">"نسخ التقرير الكامل"</string>
+    <string name="c_cr_copied">"تم نسخ تقرير الانهيار — ابعتّه للمطور"</string>
+    <string name="c_cr_clear">"مسح التقرير"</string>
+    <string name="c_cr_cleared">"تم مسح التقرير"</string>
 </resources>
