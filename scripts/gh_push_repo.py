@@ -30,16 +30,14 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 26, "6.0"
-CHANGELOG = ("AURORA CORE ENGINE 3.0 — ترقية هندسية كاملة لمحرك التنزيل: استكمال بايتات "
-             "حقيقي مع ETag/Last-Modified (يحفظ مكان التوقف ويستأنف بعد قتل التطبيق أو "
-             "إعادة تشغيل الجهاز)، backoff أسي مع Jitter واحترام Retry-After، تحقق "
-             "Content-Length + SHA-256 + fsync + تسمية ذرية لملف .part، منع التنزيل "
-             "المكرر، إيقاف/استكمال عام من الإشعار، سرعة حقيقية + وقت متبقٍ حقيقي في "
-             "الرئيسية، إصلاح باجات v5.1 (هالة الزر العائم عند الطي + clamp 76dp). "
-             "وموديول جديد بالكامل: استوديو الحالات — حفظ حالات واتساب وواتساب بيزنس "
-             "(صور/فيديو) بتصريح SAF آمن، تبويبات + معاينة + تحديد متعدد + حفظ الكل + "
-             "شارات المحفوظ — تاب سادس في الدوك.")
+VERSION_CODE, VERSION_NAME = 27, "6.0.1"
+CHANGELOG = ("HOTFIX 6.0.1 — إصلاح انهيار فتح الإعدادات وصفحة المصمم (باج إعادة تبنّي "
+             "الشاشة من v5.1) + إصلاح وiring الدوك بعد إضافة تاب الحالات: زر المتصفح "
+             "كان بياخد وظيفة النواة وزر النواة كان بيعمل كراش عند الضغط. "
+             "محتوى 6.0 كامل: محرك Aurora Core (استئناف بايتات حقيقي بعد القتل مع "
+             "ETag/Last-Modified، backoff أسي + Retry-After، SHA-256 + fsync + تسمية "
+             "ذرية، منع التكرار، إيقاف عام، سرعة/وقت متبقٍ حقيقيين) + استوديو الحالات "
+             "لواتساب وواتساب بيزنس بتصريح SAF + تاب سادس في الدوك.")
 PUBLISHED_AT = "2026-12-25"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
