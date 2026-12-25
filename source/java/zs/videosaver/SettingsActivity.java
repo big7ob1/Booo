@@ -228,6 +228,69 @@ public class SettingsActivity extends Activity {
         cSt.addView(stNote);
         root.addView(cSt);
 
+        // ================= v6.0.2: last-crash card =================
+        // App has caught every uncaught crash since v3.8 — surface the stored
+        // report here instead of burying it in the diagnostics clipboard, so
+        // any user can screenshot or copy it straight to the developer
+        final String crashTxt = App.lastCrash(this);
+        if (crashTxt != null) {
+            LinearLayout cCr = card(cardColor(), 14);
+            LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            crlp.setMargins(dp(14), dp(10), dp(14), dp(2));
+            cCr.setLayoutParams(crlp);
+            TextView crT = title(getString(R.string.c_cr_title), 14, true);
+            crT.setTextColor(0xFFFF6B8A);
+            cCr.addView(crT);
+            TextView crBody = new TextView(this);
+            crBody.setText(crashTxt.length() > 700
+                    ? crashTxt.substring(0, 700) + " …" : crashTxt);
+            crBody.setTextColor(Neon.DIM);
+            crBody.setTextSize(11);
+            crBody.setTypeface(Typeface.MONOSPACE);
+            crBody.setPadding(dp(4), dp(8), dp(4), dp(4));
+            cCr.addView(crBody);
+            LinearLayout crRow = new LinearLayout(this);
+            crRow.setOrientation(LinearLayout.HORIZONTAL);
+            crRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView crCopy = new TextView(this);
+            crCopy.setText(getString(R.string.c_cr_copy));
+            crCopy.setTextColor(Neon.CYAN);
+            crCopy.setTextSize(13);
+            crCopy.setTypeface(Typeface.DEFAULT_BOLD);
+            GradientDrawable crBg = new GradientDrawable();
+            crBg.setCornerRadius(dp(12));
+            crBg.setColor(0x1400E5FF);
+            crCopy.setBackground(crBg);
+            crCopy.setPadding(dp(14), dp(8), dp(14), dp(8));
+            crCopy.setOnClickListener(v -> {
+                android.content.ClipboardManager clm = (android.content.ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                if (clm != null) {
+                    clm.setPrimaryClip(android.content.ClipData.newPlainText("Boooo", crashTxt));
+                    Toast.makeText(this, getString(R.string.c_cr_copied),
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+            Neon.press(crCopy);
+            crRow.addView(crCopy);
+            TextView crClear = new TextView(this);
+            crClear.setText(getString(R.string.c_cr_clear));
+            crClear.setTextColor(Neon.DIM);
+            crClear.setTextSize(13);
+            crClear.setPadding(dp(14), dp(8), dp(14), dp(8));
+            crClear.setOnClickListener(v -> {
+                App.clearCrash(this);
+                cCr.setVisibility(View.GONE);
+                Toast.makeText(this, getString(R.string.c_cr_cleared),
+                        Toast.LENGTH_SHORT).show();
+            });
+            Neon.press(crClear);
+            crRow.addView(crClear);
+            cCr.addView(crRow);
+            root.addView(cCr);
+        }
+
         // ================= 01 — الهوية والمظهر =================
         Group gLook = section("01", getString(R.string.c_set_sec1_look));
         LinearLayout cTheme = new LinearLayout(this);
