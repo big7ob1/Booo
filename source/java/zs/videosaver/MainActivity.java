@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     private Switch swEdge;
     private SharedPreferences sp;
     private CyberBar dlBar;
+    private TextView etaView;
 
     private class StateRx extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
@@ -59,12 +60,14 @@ public class MainActivity extends Activity {
                 tvStatus.setText(getString(R.string.b_main_state_done, msg));
                 tvStatus.setTextColor(0xFF34D399);
                 dlBar.setVisibility(View.GONE);
+                etaView.setVisibility(View.GONE);
                 addHistory(msg, uri, plat, src);
                 refreshStats();
             } else if ("fail".equals(st)) {
                 tvStatus.setText(getString(R.string.b_main_state_fail, msg));
                 tvStatus.setTextColor(0xFFF87171);
                 dlBar.setVisibility(View.GONE);
+                etaView.setVisibility(View.GONE);
             } else if ("progress".equals(st)) {
                 // v5.1: live percent → the cyber bar; text without a number → comet mode
                 java.util.regex.Matcher m = java.util.regex.Pattern
@@ -72,15 +75,30 @@ public class MainActivity extends Activity {
                 if (m.find()) dlBar.setProgress(Integer.parseInt(m.group()));
                 else dlBar.setIndeterminate(true);
                 dlBar.setVisibility(View.VISIBLE);
+                // v6.0 Aurora Core: REAL ETA seconds broadcast by the engine
+                long eta = i.getLongExtra(DownloadService.EXTRA_ETA, -1);
+                if (eta > 0 && eta < 3600) {
+                    etaView.setText(getString(R.string.c_dls_eta, fmtEta(eta)));
+                    etaView.setVisibility(View.VISIBLE);
+                } else {
+                    etaView.setVisibility(View.GONE);
+                }
             } else {
                 tvStatus.setText(msg);
                 tvStatus.setTextColor(0xFF8FA3BF);
+                etaView.setVisibility(View.GONE);
                 if ("start".equals(st)) {
                     dlBar.setIndeterminate(true);
                     dlBar.setVisibility(View.VISIBLE);
                 }
             }
         }
+    }
+
+    /** v6.0: "12 ث" / "3 د 20 ث" — short HUD countdown format. */
+    private static String fmtEta(long sec) {
+        if (sec < 60) return sec + " ث";
+        return (sec / 60) + " د " + (sec % 60) + " ث";
     }
 
     private final StateRx stateRx = new StateRx();
@@ -140,6 +158,18 @@ public class MainActivity extends Activity {
         dlBar.setVisibility(View.GONE);
         ((ViewGroup) tvStatus.getParent()).addView(dlBar,
                 ((ViewGroup) tvStatus.getParent()).indexOfChild(tvStatus) + 1);
+        // v6.0: live ETA line under the bar (real seconds from the engine)
+        etaView = new TextView(this);
+        etaView.setTextColor(Neon.CYAN);
+        etaView.setTextSize(11);
+        etaView.setTypeface(Typeface.MONOSPACE);
+        etaView.setVisibility(View.GONE);
+        android.widget.LinearLayout.LayoutParams elp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        elp.topMargin = dp(4);
+        etaView.setLayoutParams(elp);
+        ((ViewGroup) dlBar.getParent()).addView(etaView,
+                ((ViewGroup) dlBar.getParent()).indexOfChild(dlBar) + 1);
         // one-time soft entrance for the command zone (no looping animations)
         View orbitZone = findViewById(R.id.orbitZone);
         orbitZone.setAlpha(0f);
