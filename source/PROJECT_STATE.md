@@ -16,13 +16,13 @@
 - تقاطع أعطال محلي بيطلع في تقرير التشخيص (App.java)
 - Package: `zs.videosaver` — **متغيرهوش أبدًا** (التحديث الذاتي هيبوظ)
 
-## 2) الحالة الحالية (آخر تحديث للملف: بعد إصدار v6.0.1)
+## 2) الحالة الحالية (آخر تحديث للملف: بعد إصدار v6.0.2)
 
 | البند | القيمة |
 |---|---|
-| النسخة المنشورة | **v6.0.1 — versionCode 27** |
+| النسخة المنشورة | **v6.0.2 — versionCode 28** |
 | تاريخ النشر | 2026-12-25 |
-| عدد ملفات java | 30 (26 + Transfer/StatusStore/StatusStudioActivity + كِت NEON) |
+| عدد ملفات java | 29 (26 أساسًا + Transfer/StatusStore/StatusStudioActivity — كِت NEON جوه الـ26) |
 | مكان المصدر | `/home/z/my-project/apps/VideoSaver/` |
 | الـAPK المحلي | `/home/z/my-project/download/Boooo.apk` |
 | الريبو العام | `github.com/big7ob1/Booo` (فرع main) |
@@ -30,6 +30,9 @@
 | التوقيع | `/home/z/my-project/scripts/keystore.jks` (باسورد `videosaver2026`) — **نفس المفتاح إلزامي لأي إصدار جديد** |
 
 ### سجل الإصدارات (مختصر)
+- **v6.0.2** (المنشور 2026-12-25): **هوتفكس «الحالات مبتظهرش رغم التصريح» + كارت الكراش المرئي** (تقرير المستخدم بالسكرينشوتس). التشخيص: الاستوديو كان بيعدّ صح (١٢ فيديو/٦ صور) والتصريح والفحص سليمين — المشكلة كانت **عرض صفر للتايلز**: `GridLayout.LayoutParams` بـwidth=0 من غير weight على الـcolumnSpec (مختلفة عن LinearLayout) ⇒ 12 تايل بعرض 0px وشبكة فاضية. الإصلاح: `spec(UNDEFINED, 1f)` لأعمدة متساوية 3 + تصحيح span صفّي «المزيد» والحالة الفاضية (كانوا 3 صفوف × عمود واحد بالغلط). زيادة: حارس أجهزة <10 في `savedArchive()` والحفظ المباشر (MediaStore.Downloads + RELATIVE_PATH من API 29 بتضرب NoClassDefFoundError — Error مش Exception فالكاتش ما يلقطهاش)، وكارت **«⚠ آخر انهيار مسجل»** مستقل أعلى الإعدادات يقرأ last_crash.txt مع «نسخ التقرير الكامل» و«مسح» — **ده مسار التشخيص الرسمي لأي كراش جاي: سكرينشوت للكارت يكفي**. التحقق: badging 28/6.0.2 + تأكيد إن الـAPK الحي فيه c_cr_title في resources.arsc.
+- **v6.0.1** (المنشور 2026-12-25): **هوتفكس كراش فتح الإعدادات والمصمم** («أول ما افتح الإعدادات التطبيق بيتقفل»). الجذر باجان من v5.1: (1) إعادة تبنّي `sc` جوه إطار الدوك بـ`page.addView(sc)` من غير فصلها عن الـcontent parent بعد `setContentView` ⇒ IllegalStateException فورًا — الإصلاح: detach صريح قبل التبنّي في الملفين. (2) شرط نواة الدوك `i == 2` بقى غلط بعد إضافة تاب الحالات (النواة بقت index 3) ⇒ زر المتصفح بيستبدل بـcoreAction وزر النواة ينفذ `new Intent(a, null)` → NPE — الإصلاح: `i == 3` + تحديث مؤشرات الإبراز. الدرس الموثق: أي إعادة تبنّي view اتخدّم setContentView لازم detach، وتغيير التابات ⇒ راجع فهارس Neon.dock. badging 27/6.0.1.
+- **v6.0** (المنشور 2026-12-25): **Aurora Core Engine 3.0 + Aurora Status Studio** (التقرير الكامل في `AURORA_AUDIT.md`). محرك نقل جديد `Transfer.java`: استئناف بايتات دائم (.part + state JSON كل 500ms مع ETag/Last-Modified validation)، backoff أسي 1.2s→20s + jitter ×6 مع احترام Retry-After لـ429/503، fsync + atomic rename + Content-Length verify + SHA-256 أثناء البث، dedup للروابط المكررة، إيقاف عام من الإشعار، سرعة/ETA حقيقية (EMA) في الرئيسية. قرارات تقنية موثقة §1.4 (مرفوض مع التبرير): OkHttp/Cronet/Room/Coroutines/WorkManager — HttpURLConnection + FGS dataSync + JSON state بدلهم (لا تبعيات خارجية تحمي سلسلة التحديث الذاتي الموقّع). Status Studio: `StatusStore` + `StatusStudioActivity` + تاب سادس بالدوك + OPEN_DOCUMENT_TREE persistable على `.Statuses` + BFS recursion + LruCache thumbnails + تاب «المحفوظ» + كارت تصاريح بالإعدادات. باجات v5.1 المرئية اصلحت: هالة CyberRing خلف تاب الطي + clamp/magnet/uncollapse على 58dp بينما النافذة 76dp + الهالة ما بتتبعش الشفافية (OverlayService). badging 26/6.0.
 - **v5.1** (المنشور 2026-12-24): **NEON://NIGHT-CITY — إعادة تصميم UI/UX سايبر بانك كاملة على كل الشاشات**. كِت مشترك جديد `Neon.java` + 6 Views مخصصة (كلها framework API خالص، واللوبز بتتلغي في onDetachedFromWindow): `CyberBar` (شريط تحميل احترافي: تدرج + شرائط متحركة + مؤشر متوهج + وضع comet غير محدد)، `GlitchText` (RGB-split glitch bursts)، `Scanlines` (نمط CRT + شريط sweep)، `CyberRing` (حلقتان نيون تدوران حول الزر العائم)، `RadarView` (رادار للشاشات الفاضية)، `NeonCard` (كارت نيون: glass + hairline + HUD brackets + ضوء بيلف على الحدود). التغطية: MainActivity (boot HUD مرة لكل عملية، ticker marquee، dlBar حي يقرأ % من broadcast progress، dock entrance، radar فارغ، stagger)، BrowserActivity (pbBrowse بقى CyberBar comet→determinate، الدوك السفلي مثبت في وحدة واحدة مع CTA + insets للنافيجيشن، نبض زر التحميل عند توفر الصفحة)، Library/Settings/Designer (dock_bar.xml مشترك بـ5 تابات نفس الـIDs، تمييز التاب النشط بنقطة نابضة، dock-core من أي شاشة → Main مع extra `ny_go` = لصق ذكي + بدء تلقائي)؛ Settings (كل card() بقى NeonCard، أكورديون متحرك `Neon.expand` مع chevron spin — الفلتر فوري بدون أنيميشن، كارت التحديث sweep+brackets+updBar، نقاط حالة نابضة لصفوف المراقبة، dock)؛ OverlayService (قائمة الضغط الطويل بقى HUD chips بتظهر بالتتابع + إضافة «ملفاتي»، سكانلاين أعلى البانل + probeBar أثناء الفحص، press على chips الجودة). انتقالات: res/anim ny_in/ny_out + `Neon.go/switchTab/back` على كل التنقل. Haptic tick على اللمس (API 26+). strings d_ny_* في values + values-en. CONTRACTS OK + SIGN_OK + badging 25/5.1 + تحقق ثلاثي (update.json 25/5.1 + SHA local=live).
 - **v5.0.1** (المنشور 2026-12-23): **هوتفكس «زر التحديث اختفي»** — تقرير المستخدم بعد تثبيت v5.0. التشخيص: كارت التحديث كان جوه أكورديون «حول Boooo» اللي اتنقل من 06 لـ07 عند إضافة قسم المراقبة، والأكورديون مطوي افتراضيًا (`content GONE` + الفلتر بيفتح القسم الأول بس) — فالزر اختفى بصريًا مش من الكود (كل root.addView سليمة). الإصلاح: كارت التحديث (`cUpd` + `updBtn` + `updStatus` + سطر النسخة) طلع من الأكورديون خالص وبقى **عنصر ثابت أعلى الإعدادات مباشرة تحت pill البحث** — مش بيتأثر بالطي ولا بالبحث أبدًا. قسم 07 فضل فيه سجل التغييرات + إعادة الضبط. فحص رجعي: الـ7 أقسام كلها بتترسم، updBtn مرة واحدة، CONTRACTS OK، badging 24/5.0.1، وتحقق ثلاثي (update.json + raw APK + local SHA متطابقة).
 - **v3.3**: فحص الجودة قبل التحميل (probe) + دولة UA (5 هويات)
@@ -78,11 +81,12 @@ python3 /home/z/my-project/scripts/gh_push_repo.py
 
 ## 4) خريطة الطريق (الترتيب المتفق عليه)
 
-1. **ب4 — التنزيل المتوازي (×2-3 روابط في نفس الوقت)** ← الخطوة الجاية، مرشحة لـv3.9
-   ملاحظة تنفيذية: worker واحد حاليًا في DownloadService (`worker` thread + QUEUE) — التوازي محتاج إعادة تصميم لـexecutor، وبدء الـforeground notification بتتحدث من خيط واحد
-2. **ج1 — مراقبة حسابات** (تنزيل جديد تلقائي من حساب تتابعه) — القفزة الكبيرة
-3. **i18n إنجليزي** — مؤجل عشان refactor للنصوص (كلها hardcoded عربي)
-4. أفكار مسجلة قبل كده: وضع ليلي للوحة، فلتر تاريخ في السجل، تصدير السجل
+كل بنود الخريطة القديمة اتنفذت: **ب4** (v5.0 — dispatcher + 3 slots)، **ج1** (v5.0 — WatchStore/Engine/Service + قسم 06)، **i18n** (v5.0 — Loc.java + values-en كامل)، **وضع ليلي/فلتر تاريخ/تصدير السجل** (v5.0)، **Aurora Core Engine 3.0 + Status Studio** (v6.0).
+
+### الخطوة الجاية (الواقعية الآن)
+1. **اختبار الجهاز الحقيقي** — مصفوفة الـ20 بند في `AURORA_AUDIT.md` §5: البنود المؤشرة ⏳ لسه محتاجة تأكيد على أجهزة فعلية (أندرويد 10/12/14+) — مفيش محاكي في الساندبوكس.
+2. **تأكيد المستخدم** إن 6.0.2 قفل مشاكل الكراش + الحالات — ولو ظهر كراش جديد: سكرينشوت كارت «⚠ آخر انهيار مسجل» في الإعدادات.
+3. بعد الاستقرار: أفكار المرحلة الجاية (توازي chunks للملفات الثابتة الكبيرة — قرار §1.4، ترحيل JSON state إلى Room لو دخل Gradle).
 
 ### ما تم تأجيله بوعي (مش ناسي)
 - استيراد كوكيز يدوي: **بطل ضروري** — ب1 في v3.8 غطّى الحاجة بجلسة المتصفح
@@ -93,13 +97,15 @@ python3 /home/z/my-project/scripts/gh_push_repo.py
 | الملف | دورة |
 |---|---|
 | `Extractors.java` (~1800 سطر) | كل المنصات: resolve(url) → VideoInfo، retry cycles ×3 مع ban للباكند الفاشل |
-| `DownloadService.java` (~1100 سطر) | worker واحد + QUEUE(5)، حفظ MediaStore/SAF، Transcoder لـH.265، إشعارات |
+| `DownloadService.java` | dispatcher وحيد + 3 slots + QUEUE(5) persistent، المناولة لـ`Transfer.java` (v6.0)، حفظ MediaStore/SAF، Transcoder لـH.265، إشعار لكل job |
+| `Transfer.java` (v6.0) | نواة النقل: .part + offset persistent + ETag/LM + backoff/Retry-After + fsync + SHA-256 + rename ذري + dedup |
+| `StatusStore/StatusStudioActivity` (v6.0) | حالات واتساب/WA Business عبر SAF persistable على .Statuses + BFS + thumbnails + تاب محفوظ |
 | `OverlayService.java` (~810 سطر) | الزر العائم + لوحة اللصق، probe حي للجودة، teardownPanel في onDestroy (v3.8) |
 | `HttpUtil.java` | jar كوكيز لكل مضيف + جسر كوكيز WebView (`webviewReady` flag، `mergeWebViewCookies`) |
 | `MainActivity` | شاشة رئيسية: رابط + أدوات + سجل (JSON في pref `history`) |
 | `SettingsActivity` | كل الإعدادات برمجيًا، `showChangelog()` بيتحدث كل إصدار |
 | `LibraryActivity` (v3.8) | MediaStore `%VideoSaver%` (API29+) أو فحص ملفات (أقدم) + أطفال شجرة SAF |
-| `App.java` (v3.8) | defaultUncaughtExceptionHandler → `filesDir/last_crash.txt` |
+| `App.java` (v3.8) | defaultUncaughtExceptionHandler → `filesDir/last_crash.txt` — بيظهر في كارت «⚠ آخر انهيار مسجل» بالإعدادات (v6.0.2) |
 
 ## 6) جملة البدء لأي جلسة جديدة
 
