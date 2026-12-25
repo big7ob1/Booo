@@ -316,6 +316,47 @@
     <string name="c_upd_http_code">"Update server replied with HTTP %1$d"</string>
     <string name="c_upd_interrupted">"Download was interrupted — try again"</string>
 
+    <!-- ============ v6.0 Aurora Core Engine (d_ny / c_dls additions) ============ -->
+    <string name="c_dls_dup">"That link is already queued or downloading"</string>
+    <string name="c_dls_backoff_wait">"Source asked us to slow down — resuming in %1$s s"</string>
+    <string name="c_dls_eta">"⏳ ~%1$s left"</string>
+    <string name="c_dls_pause">"Pause all"</string>
+    <string name="c_dls_resume">"Resume all"</string>
+    <string name="c_dls_corrupt">"Response was truncated or corrupted — save refused to keep a bad file out"</string>
+
+    <!-- ============ v6.0 Aurora Status Studio (c_st_) ============ -->
+    <string name="c_st_title">"Status Studio"</string>
+    <string name="c_st_tab">"Status"</string>
+    <string name="c_st_tab_photos">"Photos"</string>
+    <string name="c_st_tab_videos">"Videos"</string>
+    <string name="c_st_tab_saved">"Saved"</string>
+    <string name="c_st_note">"Save WhatsApp &amp; WhatsApp Business statuses (photos and videos) without touching any private data — we only read the folder YOU grant."</string>
+    <string name="c_st_media_path">"Statuses live at Android/media/…/WhatsApp/Media/.Statuses"</string>
+    <string name="c_st_grant_wa">"Grant WhatsApp statuses access"</string>
+    <string name="c_st_grant_w4b">"Grant WhatsApp Business access"</string>
+    <string name="c_st_grant_dest">"Save folder (optional)"</string>
+    <string name="c_st_granted">"Access granted — open Status Studio from the dock"</string>
+    <string name="c_st_dest_set">"New statuses will be saved to your chosen folder"</string>
+    <string name="c_st_search">"Filter by name…"</string>
+    <string name="c_st_rescan">"Rescan"</string>
+    <string name="c_st_more">"load the rest"</string>
+    <string name="c_st_grant_here">"Grant access from here ›"</string>
+    <string name="c_st_perm">"Need the statuses folder permission — grant it from Settings or the button below"</string>
+    <string name="c_st_no_media">"No visible statuses right now — view them in WhatsApp first"</string>
+    <string name="c_st_no_saved">"Nothing saved from the studio yet"</string>
+    <string name="c_st_scan">"Scanning the folder…"</string>
+    <string name="c_st_count">"%1$s statuses visible"</string>
+    <string name="c_st_saved_count">"%1$s saved statuses"</string>
+    <string name="c_st_sel_count">"%1$s selected"</string>
+    <string name="c_st_save_sel">"Save selected"</string>
+    <string name="c_st_save">"Save"</string>
+    <string name="c_st_share">"Share"</string>
+    <string name="c_st_open">"Open"</string>
+    <string name="c_st_who_wa">"WhatsApp"</string>
+    <string name="c_st_who_w4b">"WhatsApp Business"</string>
+    <string name="c_st_ok">"Saved %1$s to the studio ✓"</string>
+    <string name="c_st_err">"Save failed: %1$s"</string>
+
     <!-- ============ v5.1 NEON kit (d_ny_) ============ -->
     <string name="d_ny_boot_sub">"SYSTEM ONLINE — READY TO GRAB"</string>
     <string name="d_ny_menu_title">"BOOOO://MENU"</string>
