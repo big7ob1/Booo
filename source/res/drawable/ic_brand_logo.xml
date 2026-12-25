@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v6.1 brand mark: aurora-gradient squircle + orbit ring + download arrow + neon dot
+     (replaces the personal photo in the main identity bar; photo stays in Designer only) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- gradient squircle base -->
+    <path android:pathData="M10,1 h28 a9,9 0 0 1 9,9 v28 a9,9 0 0 1 -9,9 h-28 a9,9 0 0 1 -9,-9 v-28 a9,9 0 0 1 9,-9 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="48"
+                android:endY="48"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#FF5B54F2"
+                    android:offset="0.0"/>
+                <item
+                    android:color="#FF4F46E5"
+                    android:offset="0.52"/>
+                <item
+                    android:color="#FF00E5FF"
+                    android:offset="1.0"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- subtle orbit ring echoing the command orbit -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M9.5,24 a14.5,14.5 0 1 0 29,0 a14.5,14.5 0 1 0 -29,0"
+        android:strokeColor="#2EFFFFFF"
+        android:strokeWidth="1.6"/>
+
+    <!-- download arrow -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M21.6,12.5 h4.8 v10.2 h5.4 L24,31.2 L16.2,22.7 h5.4 z"/>
+
+    <!-- base tray -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M15.5,34.2 h17 v3.4 h-17 z"/>
+
+    <!-- neon orbit dot sitting on the ring -->
+    <path
+        android:fillColor="#FFFF2E97"
+        android:pathData="M31.85,13.75 a2.4,2.4 0 1 0 4.8,0 a2.4,2.4 0 1 0 -4.8,0"/>
+</vector>
