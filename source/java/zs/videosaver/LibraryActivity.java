@@ -15,6 +15,8 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -23,7 +25,9 @@ import android.widget.Toast;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * v3.8: "ملفاتي" — every file Boooo ever saved, read straight from
@@ -57,6 +61,14 @@ public class LibraryActivity extends Activity {
     private TextView tvCount;
     private TextView[] chips = new TextView[4];
     private String filter = "all";
+    // v6.2: grid/list view switch + multi-select mode
+    private boolean gridView = false;
+    private final Set<String> sel = new HashSet<>();
+    private LinearLayout selBar;
+    private TextView selCount;
+    private android.widget.GridLayout grid;
+    private java.util.concurrent.ExecutorService thumbPool;
+    private android.util.LruCache<String, android.graphics.Bitmap> thumbs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -84,6 +96,20 @@ public class LibraryActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         title.setLayoutParams(tp);
         head.addView(title);
+        // v6.2: list/grid toggle
+        TextView viewToggle = new TextView(this);
+        viewToggle.setText(getString(R.string.b_lib_grid));
+        viewToggle.setTextColor(Neon.CYAN);
+        viewToggle.setTextSize(13);
+        viewToggle.setPadding(dp(10), dp(6), dp(10), dp(6));
+        viewToggle.setOnClickListener(v -> {
+            gridView = !gridView;
+            viewToggle.setText(gridView
+                    ? getString(R.string.b_lib_list) : getString(R.string.b_lib_grid));
+            render();
+        });
+        Neon.press(viewToggle);
+        head.addView(viewToggle);
         head.addView(back);
         root.addView(head);
 
@@ -126,6 +152,12 @@ public class LibraryActivity extends Activity {
         llList.setOrientation(LinearLayout.VERTICAL);
         llList.setPadding(0, dp(10), 0, dp(10));
         sv.addView(llList);
+        // v6.2: the 3-column thumbnail grid — filled only in grid mode
+        grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(3);
+        grid.setUseDefaultMargins(false);
+        grid.setVisibility(View.GONE);
+        sv.addView(grid);
         LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -133,9 +165,56 @@ public class LibraryActivity extends Activity {
         sv.setLayoutParams(svlp);
         root.addView(sv);
 
+        // v6.2: multi-select action bar (hidden until something is selected)
+        selBar = new LinearLayout(this);
+        selBar.setOrientation(LinearLayout.HORIZONTAL);
+        selBar.setGravity(Gravity.CENTER_VERTICAL);
+        selBar.setBackground(Neon.panel(this, Neon.PANEL, Neon.CYAN, 14));
+        selBar.setPadding(dp(14), dp(10), dp(10), dp(10));
+        selCount = new TextView(this);
+        selCount.setTextColor(Neon.TXT);
+        selCount.setTextSize(13);
+        selBar.addView(selCount, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView shareSel = new TextView(this);
+        shareSel.setText(getString(R.string.b_lib_sel_share));
+        shareSel.setTextColor(Neon.CYAN);
+        shareSel.setTextSize(13);
+        shareSel.setPadding(dp(10), dp(6), dp(10), dp(6));
+        shareSel.setOnClickListener(v -> shareSelected());
+        Neon.press(shareSel);
+        selBar.addView(shareSel);
+        TextView delSel = new TextView(this);
+        delSel.setText(getString(R.string.b_lib_sel_del));
+        delSel.setTextColor(0xFFFF6B81);
+        delSel.setTextSize(13);
+        delSel.setPadding(dp(10), dp(6), dp(10), dp(6));
+        delSel.setOnClickListener(v -> deleteSelected());
+        Neon.press(delSel);
+        selBar.addView(delSel);
+        TextView exitSel = new TextView(this);
+        exitSel.setText(getString(R.string.b_lib_sel_exit));
+        exitSel.setTextColor(Neon.DIM);
+        exitSel.setTextSize(13);
+        exitSel.setPadding(dp(10), dp(6), dp(6), dp(6));
+        exitSel.setOnClickListener(v -> { sel.clear(); syncSelBar(); render(); });
+        Neon.press(exitSel);
+        selBar.addView(exitSel);
+        root.addView(selBar);
+        selBar.setVisibility(View.GONE);
+
+        int cacheKb = Math.max(4 * 1024,
+                (int) (Runtime.getRuntime().maxMemory() / 1024 / 8));
+        thumbs = new android.util.LruCache<String, android.graphics.Bitmap>(cacheKb) {
+            @Override protected int sizeOf(String k, android.graphics.Bitmap b) {
+                return b.getByteCount() / 1024;
+            }
+        };
+        thumbPool = java.util.concurrent.Executors.newFixedThreadPool(2);
+
         // v5.1: the dock lives on this screen too — pinned, active tab lit
         android.widget.FrameLayout page = new android.widget.FrameLayout(this);
-        page.setBackgroundColor(Neon.BG0);
+        page.setBackgroundColor(Night.pageBg(this)); // v6.2 auto day/night
         root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         page.addView(root, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -315,6 +394,166 @@ public class LibraryActivity extends Activity {
         }
         for (MediaItem it : shown) llList.addView(row(it, df));
         Neon.stagger(llList);
+        // v6.2: grid mode renders the same filtered set as thumbnail tiles
+        llList.setVisibility(gridView ? View.GONE : View.VISIBLE);
+        grid.setVisibility(gridView ? View.VISIBLE : View.GONE);
+        grid.removeAllViews();
+        if (gridView) {
+            int limit = Math.min(shown.size(), 90);
+            for (int i = 0; i < limit; i++) grid.addView(gridCell(shown.get(i)));
+        }
+    }
+
+    /** v6.2 grid tile: cropped thumbnail + one-line name + selection ring. */
+    private View gridCell(final MediaItem it) {
+        FrameLayout cell = new FrameLayout(this);
+        int pad = dp(2);
+        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED),
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
+        lp.height = dp(128);
+        lp.setMargins(pad, pad, pad, pad);
+        cell.setLayoutParams(lp);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable ph = new GradientDrawable();
+        ph.setColor(0xFF0D1730);
+        iv.setBackground(ph);
+        cell.addView(iv, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        loadThumb(iv, it);
+        TextView name = new TextView(this);
+        name.setText(it.name);
+        name.setTextColor(0xFFE6F1FF);
+        name.setTextSize(10);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        name.setBackgroundColor(0x9904060E);
+        name.setPadding(dp(4), dp(2), dp(4), dp(2));
+        cell.addView(name, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM));
+        cell.setOnClickListener(v -> {
+            if (!sel.isEmpty()) { toggleSel(it.name); restyleCell(cell, it.name); }
+            else open(it);
+        });
+        cell.setOnLongClickListener(v -> { toggleSel(it.name); restyleCell(cell, it.name); return true; });
+        Neon.press(cell);
+        cell.setTag(it.name);
+        restyleCell(cell, it.name);
+        return cell;
+    }
+
+    private void restyleCell(FrameLayout cell, String name) {
+        boolean on = sel.contains(name);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x00000000);
+        g.setCornerRadius(dp(4));
+        g.setStroke(dp(2), on ? Neon.CYAN : 0x00000000);
+        cell.setForeground(g);
+    }
+
+    private void loadThumb(final ImageView iv, final MediaItem it) {
+        thumbPool.execute(() -> {
+            android.graphics.Bitmap b = thumbs.get(it.uri.toString());
+            if (b == null) {
+                try {
+                    if (Build.VERSION.SDK_INT >= 29 && !it.saf) {
+                        b = getContentResolver().loadThumbnail(it.uri,
+                                new android.util.Size(256, 256), null);
+                    } else if (it.saf) {
+                        b = decodeSaf(it.uri);
+                    } else {
+                        android.graphics.BitmapFactory.Options o2 =
+                                new android.graphics.BitmapFactory.Options();
+                        o2.inSampleSize = 4;
+                        b = android.graphics.BitmapFactory.decodeStream(
+                                getContentResolver().openInputStream(it.uri), null, o2);
+                    }
+                } catch (Exception e) {
+                    b = null;
+                }
+                if (b != null) thumbs.put(it.uri.toString(), b);
+            }
+            final android.graphics.Bitmap fb = b;
+            runOnUiThread(() -> { if (fb != null) iv.setImageBitmap(fb); });
+        });
+    }
+
+    /** SAF documents can't use loadThumbnail — sample-decode instead. */
+    private android.graphics.Bitmap decodeSaf(Uri uri) {
+        try {
+            android.graphics.BitmapFactory.Options o2 =
+                    new android.graphics.BitmapFactory.Options();
+            o2.inSampleSize = 4;
+            return android.graphics.BitmapFactory.decodeStream(
+                    getContentResolver().openInputStream(uri), null, o2);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ================= v6.2 multi-select =================
+
+    private void toggleSel(String name) {
+        if (sel.contains(name)) sel.remove(name);
+        else sel.add(name);
+        syncSelBar();
+    }
+
+    private void syncSelBar() {
+        selBar.setVisibility(sel.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!sel.isEmpty()) selCount.setText(getString(R.string.b_lib_sel_bar, sel.size()));
+        // list rows restyle through render; grid tiles restyle themselves
+    }
+
+    private void shareSelected() {
+        List<MediaItem> picked = new ArrayList<>();
+        for (MediaItem it : items) if (sel.contains(it.name)) picked.add(it);
+        if (picked.isEmpty()) return;
+        try {
+            if (picked.size() == 1) {
+                share(picked.get(0));
+            } else {
+                ArrayList<Uri> uris = new ArrayList<>();
+                String mime = picked.get(0).mime == null ? "*/*" : picked.get(0).mime;
+                for (MediaItem it : picked) uris.add(it.uri);
+                Intent s = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                s.setType(mime);
+                s.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(s, getString(R.string.b_main_share_file)));
+            }
+            sel.clear();
+            syncSelBar();
+            render();
+        } catch (Exception e) {
+            toast(getString(R.string.b_main_share_open_failed));
+        }
+    }
+
+    private void deleteSelected() {
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.b_lib_delete_title))
+                .setMessage(getString(R.string.b_lib_sel_del) + " (" + sel.size() + ")؟")
+                .setPositiveButton(getString(R.string.b_lib_delete_ok), (d, w) -> {
+                    int ok = 0;
+                    for (MediaItem it : new ArrayList<>(items)) {
+                        if (!sel.contains(it.name)) continue;
+                        try {
+                            if (it.saf) DocumentsContract.deleteDocument(getContentResolver(), it.uri);
+                            else getContentResolver().delete(it.uri, null, null);
+                            ok++;
+                        } catch (Exception ignored) {}
+                    }
+                    sel.clear();
+                    syncSelBar();
+                    toast(getString(R.string.b_lib_deleted) + " (" + ok + ")");
+                    refresh();
+                })
+                .setNegativeButton(getString(R.string.b_main_cancel), null)
+                .show();
     }
 
     private boolean matches(MediaItem it) {
@@ -377,9 +616,20 @@ public class LibraryActivity extends Activity {
     // ================= actions =================
 
     private void open(MediaItem it) {
+        String mime = it.mime == null ? guessMime(it.name) : it.mime;
+        // v6.2: video & audio open in the built-in player first
+        if (mime.startsWith("video") || mime.startsWith("audio")) {
+            try {
+                Neon.go(this, new Intent(this, PlayerActivity.class)
+                        .putExtra("uri", it.uri.toString())
+                        .putExtra("mime", mime)
+                        .putExtra("title", it.name));
+                return;
+            } catch (Exception ignored) {}
+        }
         try {
             Intent o = new Intent(Intent.ACTION_VIEW);
-            o.setDataAndType(it.uri, it.mime == null ? guessMime(it.name) : it.mime);
+            o.setDataAndType(it.uri, mime);
             o.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(o);
         } catch (Exception e) {
@@ -423,6 +673,12 @@ public class LibraryActivity extends Activity {
     }
 
     // ================= helpers =================
+
+    @Override
+    protected void onDestroy() {
+        if (thumbPool != null) thumbPool.shutdownNow();
+        super.onDestroy();
+    }
 
     private String emoji(String mime) {
         String m = mime == null ? "" : mime;
