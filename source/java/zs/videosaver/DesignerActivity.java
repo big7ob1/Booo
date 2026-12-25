@@ -41,6 +41,10 @@ public class DesignerActivity extends Activity {
         setContentView(sc);
         // v5.1: pinned dock + staggered entrance for the credit cards
         android.widget.FrameLayout page = new android.widget.FrameLayout(this);
+        // v6.0.1 crash fix: detach sc from the window content first
+        if (sc.getParent() instanceof ViewGroup) {
+            ((ViewGroup) sc.getParent()).removeView(sc);
+        }
         sc.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         page.addView(sc);
@@ -53,7 +57,8 @@ public class DesignerActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
-        Neon.dock(this, 4, () -> {
+        // v6.0.1: dock indices grew with the Status tab — designer is index 5
+        Neon.dock(this, 5, () -> {
             Intent i = new Intent(this, MainActivity.class)
                     .putExtra("ny_go", "1")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
