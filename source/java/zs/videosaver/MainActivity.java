@@ -205,6 +205,7 @@ public class MainActivity extends Activity {
         // press-scale micro animation on the accent actions
         pressFX(findViewById(R.id.btnDownload));
         pressFX(btnBubble);
+        Neon.press(findViewById(R.id.btnEye));
 
         // v3.3: live platform badge under the link field
         etLink.addTextChangedListener(new android.text.TextWatcher() {
@@ -393,9 +394,11 @@ public class MainActivity extends Activity {
     private void showHistory(boolean show) {
         if (show) {
             refreshHistory();
+            // v6.1: fluid accordion entrance instead of a hard pop-in
+            if (llHistory.getVisibility() == View.VISIBLE) Neon.expand(llHistory, true, true);
         } else {
             histHeader.setVisibility(View.GONE);
-            llHistory.setVisibility(View.GONE);
+            Neon.expand(llHistory, false, true);
             toast(getString(R.string.b_main_hist_hidden));
         }
     }
@@ -460,6 +463,10 @@ public class MainActivity extends Activity {
      * disk).
      */
     private String histFilter = "";
+    /** v6.1: main screen keeps a compact preview (HIST_PREVIEW rows); the full log
+     *  expands in place through the footer chip — no vertical wall of rows. */
+    private boolean histExpanded = false;
+    private static final int HIST_PREVIEW = 3;
     /** v5.0 date range: 0 = all, 1 = today, 2 = this week, 3 = this month (30d). */
     private int histDate = 0;
     private TextView[] dateChips = new TextView[4];
@@ -591,7 +598,8 @@ public class MainActivity extends Activity {
         try {
             org.json.JSONArray arr = new org.json.JSONArray(sp.getString("history", "[]"));
             llHistory.removeAllViews();
-            int shown = 0;
+            int vis = 0;   // rows actually rendered now
+            int total = 0; // entries matching the filters (drives the footer chip)
             java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
                     "HH:mm dd/MM", java.util.Locale.getDefault());
             String f = histFilter.toLowerCase();
@@ -606,7 +614,10 @@ public class MainActivity extends Activity {
                         + " " + e.optString("plat", "")).toLowerCase();
                 if (f.length() > 0 && !hay.contains(f)) continue;
                 if (e.optLong("ts", 0) < cutoff) continue;
-                shown++;
+                total++;
+                // v6.1 compact preview: count the rest, build only the first rows
+                if (!histExpanded && total > HIST_PREVIEW) continue;
+                vis++;
                 final Uri target = Uri.parse(e.optString("uri", ""));
                 boolean openable = target.toString().startsWith("content")
                         || target.toString().startsWith("file");
@@ -615,24 +626,24 @@ public class MainActivity extends Activity {
                 row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
                 row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                 row.setBackgroundResource(R.drawable.bg_glass_v4);
-                row.setPadding(dp(12), dp(10), dp(8), dp(10));
+                row.setPadding(dp(12), dp(8), dp(8), dp(8));
                 android.widget.LinearLayout.LayoutParams rlp =
                         new android.widget.LinearLayout.LayoutParams(
                                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (shown > 1) rlp.topMargin = dp(6);
+                if (vis > 1) rlp.topMargin = dp(6);
                 row.setLayoutParams(rlp);
 
                 TextView main = new TextView(this);
                 main.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                         0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                main.setTextSize(12.5f);
+                main.setTextSize(12f);
                 main.setTextColor(0xFFDCE7F5);
                 String line = platEmoji(e.optString("plat", "")) + " "
                         + df.format(new java.util.Date(e.optLong("ts")))
                         + " — " + e.optString("msg", "");
                 main.setText(line);
-                main.setMaxLines(2);
+                main.setMaxLines(1);
                 main.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 if (openable) {
                     main.setOnClickListener(v -> {
@@ -703,7 +714,34 @@ public class MainActivity extends Activity {
                 Neon.press(main);
                 llHistory.addView(row);
             }
-            if (shown == 0) {
+            // v6.1: footer chip — the full log expands on demand instead of
+            // stretching the main screen vertically
+            if (total > HIST_PREVIEW) {
+                TextView foot = new TextView(this);
+                foot.setBackgroundResource(R.drawable.bg_chip_v4);
+                foot.setPadding(dp(14), dp(7), dp(14), dp(7));
+                foot.setTextColor(0xFF9FC2FF);
+                foot.setTextSize(11f);
+                foot.setTypeface(null, android.graphics.Typeface.BOLD);
+                foot.setGravity(android.view.Gravity.CENTER);
+                android.widget.LinearLayout.LayoutParams flp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                flp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+                flp.topMargin = dp(8);
+                foot.setLayoutParams(flp);
+                foot.setText(histExpanded
+                        ? getString(R.string.b_lay_hist_less)
+                        : getString(R.string.b_lay_hist_more, total));
+                foot.setOnClickListener(v -> {
+                    histExpanded = !histExpanded;
+                    refreshHistory();
+                });
+                Neon.press(foot);
+                llHistory.addView(foot);
+            }
+            if (total == 0) {
                 histHeader.setVisibility(View.GONE);
                 // v5.1: a brand-new user gets the animated radar instead of nothing
                 boolean virgin = sp.getLong("total_dl", 0) == 0 && f.length() == 0 && histDate == 0;
