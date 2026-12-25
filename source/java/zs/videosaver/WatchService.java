@@ -156,7 +156,7 @@ public class WatchService extends Service {
                     if (!latest.isEmpty()) {
                         enqueue(latest.get(0));
                         fresh += 1;
-                        notifyNew(getString(R.string.c_wsv_baseline, handle));
+                        notifyNew(getString(R.string.c_wsv_baseline, handle), latest.get(0));
                     }
                 } else if (!freshUrls.isEmpty()) {
                     int cap = Math.min(freshUrls.size(),
@@ -165,9 +165,11 @@ public class WatchService extends Service {
                     fresh += cap;
                     if (freshUrls.size() > cap) {
                         notifyNew(getString(R.string.c_wsv_capped, handle,
-                                String.valueOf(freshUrls.size()), String.valueOf(cap)));
+                                String.valueOf(freshUrls.size()), String.valueOf(cap)),
+                                freshUrls.get(0));
                     } else {
-                        notifyNew(getString(R.string.c_wsv_new_posts, handle, String.valueOf(cap)));
+                        notifyNew(getString(R.string.c_wsv_new_posts, handle, String.valueOf(cap)),
+                                freshUrls.get(0));
                     }
                 }
                 WatchStore.remember(this, plat, handle, latest);
@@ -194,7 +196,7 @@ public class WatchService extends Service {
         else startService(i);
     }
 
-    private void notifyNew(String line) {
+    private void notifyNew(String line, String firstUrl) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CH_WATCH_A)
@@ -203,6 +205,32 @@ public class WatchService extends Service {
                 .setContentTitle(getString(R.string.c_wsv_chan_name))
                 .setContentText(line)
                 .setAutoCancel(true);
+        // v6.2: rich alert — the post's real thumbnail as large icon + big
+        // picture. Any failure (resolve, fetch, decode) falls back to text.
+        try {
+            if (firstUrl != null && firstUrl.startsWith("http")) {
+                LinkDetector.Platform p = LinkDetector.detect(firstUrl);
+                if (p != LinkDetector.Platform.UNKNOWN) {
+                    Extractors.VideoInfo vi = Extractors.resolve(p, firstUrl,
+                            getApplicationContext());
+                    if (vi.thumbUrl != null && vi.thumbUrl.length() > 0) {
+                        HttpUtil.FetchResult r = HttpUtil.get(vi.thumbUrl, HttpUtil.UA_MOBILE);
+                        android.graphics.Bitmap bm = r.body == null ? null
+                                : android.graphics.BitmapFactory.decodeByteArray(
+                                        r.body, 0, r.body.length);
+                        if (bm != null) {
+                            b.setLargeIcon(bm);
+                            Notification.BigPictureStyle st =
+                                    new Notification.BigPictureStyle(b);
+                            st.setBigContentTitle(getString(R.string.c_wsv_chan_name));
+                            st.bigPicture(bm);
+                            st.setSummaryText(line);
+                            b.setStyle(st);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
         nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
     }
 }
