@@ -319,6 +319,9 @@ public class StatusStudioActivity extends Activity {
     /** Saved archive: MediaStore items saved by this studio. */
     private List<Uri> savedArchive() {
         List<Uri> out = new java.util.ArrayList<>();
+        // v6.0.2: MediaStore.Downloads exists only on API 29+ — on older
+        // devices the archive tab is simply empty instead of crashing
+        if (Build.VERSION.SDK_INT < 29) return out;
         try {
             android.database.Cursor cs = getContentResolver().query(
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI,
@@ -381,9 +384,12 @@ public class StatusStudioActivity extends Activity {
         more.setTextColor(Neon.DIM);
         more.setTextSize(12);
         more.setGravity(Gravity.CENTER);
+        // v6.0.2 fix: span all 3 columns with weight — the old spec spanned
+        // 3 ROWS of one column instead
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                GridLayout.spec(GridLayout.UNDEFINED, 3),
-                GridLayout.spec(GridLayout.UNDEFINED, 1));
+                GridLayout.spec(GridLayout.UNDEFINED),
+                GridLayout.spec(GridLayout.UNDEFINED, 3, 1f));
+        lp.width = 0;
         more.setLayoutParams(lp);
         more.setOnClickListener(v -> {
             grid.removeView(more);
@@ -400,9 +406,11 @@ public class StatusStudioActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setPadding(0, dp(40), 0, dp(20));
+        // v6.0.2 fix: span all 3 columns with weight (was 3 rows × 1 col)
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                GridLayout.spec(GridLayout.UNDEFINED, 3),
-                GridLayout.spec(GridLayout.UNDEFINED, 1));
+                GridLayout.spec(GridLayout.UNDEFINED),
+                GridLayout.spec(GridLayout.UNDEFINED, 3, 1f));
+        lp.width = 0;
         box.setLayoutParams(lp);
         RadarView rv = new RadarView(this);
         rv.setLayoutParams(new LinearLayout.LayoutParams(dp(110), dp(110)));
@@ -433,9 +441,11 @@ public class StatusStudioActivity extends Activity {
         final StatusStore.Item it = shown.get(idx);
         FrameLayout cell = new FrameLayout(this);
         int pad = dp(2);
+        // v6.0.2 fix: width=0 collapses the tile unless the column spec
+        // carries weight — weight 1f gives three equal-width columns
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED),
-                GridLayout.spec(GridLayout.UNDEFINED, 1));
+                GridLayout.spec(GridLayout.UNDEFINED, 1f));
         lp.width = 0;
         lp.height = dp(110);
         lp.setMargins(pad, pad, pad, pad);
@@ -493,9 +503,10 @@ public class StatusStudioActivity extends Activity {
 
     private FrameLayout cellForSaved(Uri u) {
         FrameLayout cell = new FrameLayout(this);
+        // v6.0.2 fix: same weight fix as cellFor — width=0 needs column weight
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED),
-                GridLayout.spec(GridLayout.UNDEFINED, 1));
+                GridLayout.spec(GridLayout.UNDEFINED, 1f));
         lp.width = 0;
         lp.height = dp(110);
         lp.setMargins(dp(2), dp(2), dp(2), dp(2));
@@ -658,6 +669,13 @@ public class StatusStudioActivity extends Activity {
                     copy(it.uri, os);
                     saved = doc;
                 } else {
+                    // v6.0.2: MediaStore.Downloads + RELATIVE_PATH need API 29+;
+                    // on older devices the user must pick a SAF folder first
+                    if (Build.VERSION.SDK_INT < 29) {
+                        Toast.makeText(this, getString(R.string.c_st_need_dest),
+                                Toast.LENGTH_SHORT).show();
+                        continue;
+                    }
                     android.content.ContentValues cv = new android.content.ContentValues();
                     cv.put(MediaStore.MediaColumns.DISPLAY_NAME, fname);
                     cv.put(MediaStore.MediaColumns.MIME_TYPE, it.mime);
