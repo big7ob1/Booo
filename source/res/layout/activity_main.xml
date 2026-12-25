@@ -24,13 +24,13 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <!-- v6.1: brand mark replaces the personal photo (photo lives in Designer only) -->
                 <ImageView
                     android:id="@+id/ivAvatar"
                     android:layout_width="30dp" android:layout_height="30dp"
-                    android:background="@drawable/bg_photo"
-                    android:contentDescription="@string/credits"
-                    android:padding="1dp"
-                    android:src="@drawable/designer"/>
+                    android:contentDescription="@string/app_name"
+                    android:padding="0dp"
+                    android:src="@drawable/ic_brand_logo"/>
 
                 <TextView
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
