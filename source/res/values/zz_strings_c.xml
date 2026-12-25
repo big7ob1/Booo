@@ -37,9 +37,9 @@
     <string name="c_set_nowm_label">"تيك توك بدون علامة مائية"</string>
     <string name="c_set_nowm_hint">"أولوية للنسخة النظيفة قبل النسخة المعلمة"</string>
     <string name="c_set_qdef_label">"الجودة الافتراضية"</string>
-    <string name="c_set_qdef_hint">"الأعلى دايمًا = تنزيل مباشر بأفضل جودة؛ اسألني = اللوحة تعرض الجودات"</string>
+    <string name="c_set_qdef_hint">"تذكّر اختياري = آخر جودة تختارها بتفضل هي الافتراضي (شغال تلقائيًا الآن)؛ الأعلى دايمًا = بتجاهل التفضيل وينزل الأفضل"</string>
     <string name="c_set_qdef_highest">"الأعلى دايمًا"</string>
-    <string name="c_set_qdef_ask">"اسألني كل مرة"</string>
+    <string name="c_set_qdef_ask">"تذكّر اختياري"</string>
     <string name="c_set_eco_label">"الوضع الاقتصادي"</string>
     <string name="c_set_eco_hint">"أخف جودة افتراضيًا لتوفير الباقة"</string>
     <string name="c_set_engine_health_title">"🛡 حالة نظام مضاد الحجب"</string>
