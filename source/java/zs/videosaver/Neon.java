@@ -270,16 +270,17 @@ public final class Neon {
 
     /**
      * Wires the pinned bottom dock on any screen that inflated dock_bar (or
-     * carries it in XML). active: 0 library, 1 browser, 3 settings, 4 designer
-     * (-1 = home/no highlight). coreAction replaces the center paste core.
+     * carries it in XML). active: 0 library, 1 status studio, 2 browser,
+     * 4 settings, 5 designer (-1 = home/no highlight). coreAction replaces
+     * the center paste core (index 3).
      */
     public static void dock(final Activity a, int active, Runnable coreAction) {
         final View root = a.findViewById(R.id.dockRoot);
         if (root == null) return;
-        int[] ids = {R.id.btnLibrary, R.id.btnBrowser, R.id.btnDockCore,
+        int[] ids = {R.id.btnLibrary, R.id.btnStatus, R.id.btnBrowser, R.id.btnDockCore,
                 R.id.btnSettings, R.id.btnDesigner};
-        Class<?>[] targets = {LibraryActivity.class, BrowserActivity.class, null,
-                SettingsActivity.class, DesignerActivity.class};
+        Class<?>[] targets = {LibraryActivity.class, StatusStudioActivity.class,
+                BrowserActivity.class, null, SettingsActivity.class, DesignerActivity.class};
         for (int i = 0; i < ids.length; i++) {
             final View it = a.findViewById(ids[i]);
             if (it == null) continue;
@@ -291,7 +292,7 @@ public final class Neon {
                 it.setOnClickListener(v -> switchTab(a, new Intent(a, t)));
             }
         }
-        if (active >= 0 && active != 2) {
+        if (active >= 0 && active != 3) {
             View it = a.findViewById(ids[active]);
             if (it instanceof ViewGroup) {
                 ViewGroup vg = (ViewGroup) it;
