@@ -102,7 +102,7 @@
     <string name="b_brw_sent_to_app">اتبعث للتطبيق — التحميل هيبدأ تلقائيًا ✓</string>
 
     <!-- ===== layouts (b_lay_) — from activity_main.xml + activity_browser.xml ===== -->
-    <string name="b_lay_headline">وين ننزل\nالنهاردة؟</string>
+    <string name="b_lay_headline">حمّل أي فيديو\nمن أي منصة</string>
     <string name="b_lay_tagline">الصق أي رابط — المحرك يتولى الباقي</string>
     <string name="b_lay_ready_paste">جاهز للصق</string>
     <string name="b_lay_smart_paste">لصق ذكي</string>
@@ -112,9 +112,11 @@
     <string name="b_lay_stat_mb">بيانات محفوظة 💾</string>
     <string name="b_lay_open_last">آخر ملف 📂</string>
     <string name="b_lay_copy">نسخ 🧷</string>
-    <string name="b_lay_trips_title">آخر الرحلات</string>
-    <string name="b_lay_hist_btn">السجل 👁</string>
-    <string name="b_lay_hist_title">آخر التحميلات</string>
+    <string name="b_lay_trips_title">آخر التنزيلات</string>
+    <string name="b_lay_hist_btn">السجل الكامل</string>
+    <string name="b_lay_hist_title">سجل التنزيلات</string>
+    <string name="b_lay_hist_more">عرض الكل ▾  (%1$d)</string>
+    <string name="b_lay_hist_less">طوي السجل ▴</string>
     <string name="b_lay_clear_btn">مسح 🗑</string>
     <string name="b_lay_share_btn">شارك التطبيق 🚀 — نزّل فيديوهات 10 منصات بزر عائم</string>
     <string name="b_lay_nav_files">ملفاتي</string>
