@@ -57,6 +57,7 @@ public class DesignerActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
+        Night.apply(this); // v6.2 auto day/night background
         // v6.0.1: dock indices grew with the Status tab — designer is index 5
         Neon.dock(this, 5, () -> {
             Intent i = new Intent(this, MainActivity.class)
