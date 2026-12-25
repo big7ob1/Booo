@@ -30,13 +30,17 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 25, "5.1"
-CHANGELOG = ("NEON://NIGHT-CITY — طابع سايبر بانك كامل: شعار Glitch وسكانلاين وحدود نيون "
-             "متحركة على الكروت، شريط تحميل احترافي متوهج في المتصفح والبانل والرئيسية، "
-             "البار السفلي بقى دوك ثابت في كل الشاشات بتمييز التاب النشط بنبض، الزر العائم "
-             "نواة بحلقتين بتدور حواليه وقائمته شرائح نيون بتظهر ورا بعض، انتقالات متحركة "
-             "بين الشاشات، رجّة لمس، شاشة إقلاع HUD، ورادار متحرك في الشاشات الفاضية.")
-PUBLISHED_AT = "2026-12-23"
+VERSION_CODE, VERSION_NAME = 26, "6.0"
+CHANGELOG = ("AURORA CORE ENGINE 3.0 — ترقية هندسية كاملة لمحرك التنزيل: استكمال بايتات "
+             "حقيقي مع ETag/Last-Modified (يحفظ مكان التوقف ويستأنف بعد قتل التطبيق أو "
+             "إعادة تشغيل الجهاز)، backoff أسي مع Jitter واحترام Retry-After، تحقق "
+             "Content-Length + SHA-256 + fsync + تسمية ذرية لملف .part، منع التنزيل "
+             "المكرر، إيقاف/استكمال عام من الإشعار، سرعة حقيقية + وقت متبقٍ حقيقي في "
+             "الرئيسية، إصلاح باجات v5.1 (هالة الزر العائم عند الطي + clamp 76dp). "
+             "وموديول جديد بالكامل: استوديو الحالات — حفظ حالات واتساب وواتساب بيزنس "
+             "(صور/فيديو) بتصريح SAF آمن، تبويبات + معاينة + تحديد متعدد + حفظ الكل + "
+             "شارات المحفوظ — تاب سادس في الدوك.")
+PUBLISHED_AT = "2026-12-25"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
                   "test_update_protocol.py", "gh_upload_updates.py",
