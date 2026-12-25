@@ -63,8 +63,12 @@ public class StatusStudioActivity extends Activity {
     private EditText etSearch;
     private View saveBar;
     private TextView[] tabs = new TextView[3];
+    private TextView[] fChips = new TextView[3];
+    private LinearLayout fRow;
     private String tab = "photo";
     private String who = ""; // "wa" | "w4b"
+    /** v6.2 seen filter: all | new | seen */
+    private String stFilter = "all";
     private ExecutorService scanPool;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private LruCache<String, Bitmap> thumbs;
@@ -134,6 +138,35 @@ public class StatusStudioActivity extends Activity {
         }
         root.addView(tabsRow);
 
+        // v6.2 seen filter chips — الكل / جديد / المشوهدة (media tabs only)
+        fRow = new LinearLayout(this);
+        fRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] filters = {getString(R.string.c_st_f_all), getString(R.string.c_st_f_new),
+                getString(R.string.c_st_f_seen)};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            TextView c = new TextView(this);
+            c.setText(filters[i]);
+            c.setTextSize(11.5f);
+            c.setPadding(dp(14), dp(6), dp(14), dp(6));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) clp.leftMargin = dp(6);
+            clp.topMargin = dp(6);
+            c.setLayoutParams(clp);
+            c.setOnClickListener(v -> {
+                stFilter = idx == 0 ? "all" : idx == 1 ? "new" : "seen";
+                restyleFilterChips();
+                render();
+            });
+            Neon.press(c);
+            fChips[i] = c;
+            fRow.addView(c);
+        }
+        restyleFilterChips();
+        root.addView(fRow);
+
         // search pill (filter by name)
         etSearch = new EditText(this);
         etSearch.setHint(getString(R.string.c_st_search));
@@ -189,7 +222,7 @@ public class StatusStudioActivity extends Activity {
 
         // pinned dock — this screen is the 6th tab
         FrameLayout page = new FrameLayout(this);
-        page.setBackgroundColor(Neon.BG0);
+        page.setBackgroundColor(Night.pageBg(this)); // v6.2 auto day/night
         root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         page.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -278,6 +311,36 @@ public class StatusStudioActivity extends Activity {
             ui.post(() -> {
                 items.clear();
                 items.addAll(list);
+                StatusStore.storeUnseen(this, StatusStore.unseenCount(this, items));
+                render();
+                maybeAutosave();
+            });
+        });
+    }
+
+    /** v6.2: opt-in auto-save — every status the scanner just found lands in
+     * the chosen folder silently (bytes untouched), then a single summary. */
+    private void maybeAutosave() {
+        if (getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getInt("st_autosave", 0) != 1) return;
+        if (!hasAnyTree()) return;
+        final List<StatusStore.Item> todo = new java.util.ArrayList<>();
+        for (StatusStore.Item it : items) if (!StatusStore.isSaved(this, it.name)) todo.add(it);
+        if (todo.isEmpty()) return;
+        scanPool.execute(() -> {
+            int ok = 0;
+            for (StatusStore.Item it : todo) {
+                try {
+                    saveOne(it, "BooooStatus_");
+                    StatusStore.markSaved(this, it.name);
+                    ok++;
+                } catch (Exception ignored) {}
+            }
+            final int n = ok;
+            if (n > 0) ui.post(() -> {
+                Toast.makeText(this, getString(R.string.c_st_autosaved, String.valueOf(n)),
+                        Toast.LENGTH_SHORT).show();
+                StatusStore.storeUnseen(this, StatusStore.unseenCount(this, items));
                 render();
             });
         });
@@ -313,6 +376,26 @@ public class StatusStudioActivity extends Activity {
                 tabs[i].setTextColor(Neon.DIM);
             }
             tabs[i].setBackground(g);
+        }
+        fRow.setVisibility(tab.equals("saved") ? View.GONE : View.VISIBLE);
+    }
+
+    private void restyleFilterChips() {
+        for (int i = 0; i < 3; i++) {
+            boolean on = i == 0 ? stFilter.equals("all")
+                    : i == 1 ? stFilter.equals("new") : stFilter.equals("seen");
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(13));
+            if (on) {
+                g.setColor(0x14B4FF39);
+                g.setStroke(dp(1), Neon.LIME);
+                fChips[i].setTextColor(Neon.LIME);
+            } else {
+                g.setColor(0x0F16213A);
+                g.setStroke(dp(1), 0x2A223258);
+                fChips[i].setTextColor(Neon.DIM);
+            }
+            fChips[i].setBackground(g);
         }
     }
 
@@ -364,6 +447,9 @@ public class StatusStudioActivity extends Activity {
         for (StatusStore.Item it : items) {
             if (it.video != tab.equals("video")) continue;
             if (q.length() > 0 && !it.name.toLowerCase().contains(q)) continue;
+            // v6.2 seen filter — saved counts as seen ("new" = untouched)
+            if (stFilter.equals("new") && StatusStore.isSeen(this, it.name)) continue;
+            if (stFilter.equals("seen") && !StatusStore.isSeen(this, it.name)) continue;
             shown.add(it);
             media++;
         }
@@ -598,6 +684,9 @@ public class StatusStudioActivity extends Activity {
     // ============================ preview / save / share ============================
 
     private void preview(final StatusStore.Item it) {
+        // v6.2: opening a status marks it seen — feeds the new/seen filter + badge
+        StatusStore.markSeen(this, it.name);
+        StatusStore.storeUnseen(this, Math.max(0, StatusStore.storedUnseen(this) - 1));
         FrameLayout box = new FrameLayout(this);
         box.setBackgroundColor(0xF604060E);
         View media;
@@ -627,6 +716,7 @@ public class StatusStudioActivity extends Activity {
         row.setLayoutParams(rlp);
         row.addView(action(getString(R.string.c_st_save), () -> saveMany(
                 java.util.Collections.singletonList(it))));
+        row.addView(action(getString(R.string.c_st_wa), () -> shareWhatsApp(it.uri, it.mime)));
         row.addView(action(getString(R.string.c_st_share), () -> share(it.uri, it.mime)));
         row.addView(action(getString(R.string.c_st_open), () -> open(it.uri, it.mime)));
         box.addView(row);
@@ -635,6 +725,24 @@ public class StatusStudioActivity extends Activity {
                 .setView(box)
                 .setPositiveButton(getString(R.string.c_set_ok), null)
                 .show();
+    }
+
+    /** v6.2: one tap into WhatsApp — targeted send, graceful fallback. */
+    private void shareWhatsApp(Uri uri, String mime) {
+        String[] targets = {"com.whatsapp", "com.whatsapp.w4b"};
+        for (String pkg : targets) {
+            try {
+                Intent s = new Intent(Intent.ACTION_SEND);
+                s.setType(mime);
+                s.putExtra(Intent.EXTRA_STREAM, uri);
+                s.setPackage(pkg);
+                s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(s);
+                return;
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, getString(R.string.c_st_wa_none), Toast.LENGTH_SHORT).show();
+        share(uri, mime);
     }
 
     private TextView action(String label, Runnable r) {
@@ -650,52 +758,12 @@ public class StatusStudioActivity extends Activity {
 
     /** Saves originals (bytes untouched) to the chosen folder or MediaStore. */
     private void saveMany(List<StatusStore.Item> list) {
-        final String dest = StatusStore.treeUri(this, "st_dest");
         int ok = 0;
-        String lastUri = null, lastMime = null;
         for (StatusStore.Item it : list) {
             try {
-                String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",
-                        java.util.Locale.US).format(new java.util.Date());
-                String fname = "BooooStatus_" + stamp + "_" + it.name;
-                Uri saved;
-                if (dest.length() > 0) {
-                    Uri tree = Uri.parse(dest);
-                    Uri doc = DocumentsContract.createDocument(getContentResolver(),
-                            DocumentsContract.buildDocumentUriUsingTree(tree,
-                                    DocumentsContract.getTreeDocumentId(tree)),
-                            it.mime, fname);
-                    OutputStream os = getContentResolver().openOutputStream(doc);
-                    copy(it.uri, os);
-                    saved = doc;
-                } else {
-                    // v6.0.2: MediaStore.Downloads + RELATIVE_PATH need API 29+;
-                    // on older devices the user must pick a SAF folder first
-                    if (Build.VERSION.SDK_INT < 29) {
-                        Toast.makeText(this, getString(R.string.c_st_need_dest),
-                                Toast.LENGTH_SHORT).show();
-                        continue;
-                    }
-                    android.content.ContentValues cv = new android.content.ContentValues();
-                    cv.put(MediaStore.MediaColumns.DISPLAY_NAME, fname);
-                    cv.put(MediaStore.MediaColumns.MIME_TYPE, it.mime);
-                    cv.put(MediaStore.MediaColumns.RELATIVE_PATH, it.video
-                            ? Environment.DIRECTORY_MOVIES + "/Boooo_Status"
-                            : Environment.DIRECTORY_PICTURES + "/Boooo_Status");
-                    cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                    Uri u = getContentResolver().insert(
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                    OutputStream os = getContentResolver().openOutputStream(u);
-                    copy(it.uri, os);
-                    cv.clear();
-                    cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                    getContentResolver().update(u, cv, null, null);
-                    saved = u;
-                }
+                saveOne(it, "BooooStatus_");
                 StatusStore.markSaved(this, it.name);
                 ok++;
-                lastUri = saved.toString();
-                lastMime = it.mime;
             } catch (Exception e) {
                 Toast.makeText(this, getString(R.string.c_st_err, e.getMessage() == null
                         ? "?" : e.getMessage()), Toast.LENGTH_SHORT).show();
@@ -704,8 +772,50 @@ public class StatusStudioActivity extends Activity {
         if (ok > 0) {
             Toast.makeText(this, getString(R.string.c_st_ok, String.valueOf(ok)),
                     Toast.LENGTH_SHORT).show();
+            StatusStore.storeUnseen(this, StatusStore.unseenCount(this, items));
             render();
         }
+    }
+
+    /** v6.2: one silent copy — the shared engine of saveMany + auto-save. */
+    private Uri saveOne(StatusStore.Item it, String prefix) throws Exception {
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",
+                java.util.Locale.US).format(new java.util.Date());
+        String fname = prefix + stamp + "_" + it.name;
+        String dest = StatusStore.treeUri(this, "st_dest");
+        Uri saved;
+        if (dest.length() > 0) {
+            Uri tree = Uri.parse(dest);
+            Uri doc = DocumentsContract.createDocument(getContentResolver(),
+                    DocumentsContract.buildDocumentUriUsingTree(tree,
+                            DocumentsContract.getTreeDocumentId(tree)),
+                    it.mime, fname);
+            OutputStream os = getContentResolver().openOutputStream(doc);
+            copy(it.uri, os);
+            saved = doc;
+        } else {
+            // v6.0.2: MediaStore.Downloads + RELATIVE_PATH need API 29+;
+            // on older devices the user must pick a SAF folder first
+            if (Build.VERSION.SDK_INT < 29) {
+                throw new Exception(getString(R.string.c_st_need_dest));
+            }
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(MediaStore.MediaColumns.DISPLAY_NAME, fname);
+            cv.put(MediaStore.MediaColumns.MIME_TYPE, it.mime);
+            cv.put(MediaStore.MediaColumns.RELATIVE_PATH, it.video
+                    ? Environment.DIRECTORY_MOVIES + "/Boooo_Status"
+                    : Environment.DIRECTORY_PICTURES + "/Boooo_Status");
+            cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri u = getContentResolver().insert(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            OutputStream os = getContentResolver().openOutputStream(u);
+            copy(it.uri, os);
+            cv.clear();
+            cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            getContentResolver().update(u, cv, null, null);
+            saved = u;
+        }
+        return saved;
     }
 
     private void copy(Uri from, OutputStream os) throws Exception {
