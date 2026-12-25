@@ -312,6 +312,32 @@ public final class Neon {
                 vg.addView(dot);
             }
         }
+        // v6.2: unseen-status counter badge on the Status tab (btnStatus)
+        try {
+            int unseen = a.getSharedPreferences(OverlayService.PREFS, Activity.MODE_PRIVATE)
+                    .getInt("st_unseen_count", 0);
+            View statusBtn = a.findViewById(R.id.btnStatus);
+            if (unseen > 0 && statusBtn instanceof ViewGroup) {
+                TextView badge = new TextView(a);
+                badge.setText(unseen > 99 ? "99+" : String.valueOf(unseen));
+                badge.setTextSize(10);
+                badge.setTypeface(Typeface.DEFAULT_BOLD);
+                badge.setTextColor(0xFFFFFFFF);
+                badge.setGravity(Gravity.CENTER);
+                badge.setMinWidth(dp(a, 18));
+                badge.setPadding(dp(a, 4), dp(a, 1), dp(a, 4), dp(a, 1));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(MAG);
+                bg.setCornerRadius(dp(a, 9));
+                badge.setBackground(bg);
+                FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.END);
+                blp.setMargins(0, dp(a, 2), dp(a, 2), 0);
+                badge.setLayoutParams(blp);
+                ((ViewGroup) statusBtn).addView(badge);
+            }
+        } catch (Exception ignored) {}
         root.setTranslationY(dp(a, 80));
         root.setAlpha(0f);
         root.animate().translationY(0f).alpha(1f).setDuration(300).setStartDelay(60)
