@@ -7,12 +7,15 @@ import java.util.regex.Pattern;
 public final class LinkDetector {
     public enum Platform {
         TIKTOK, TWITTER, INSTAGRAM, FACEBOOK, VIMEO, PINTEREST, REDDIT, LIKEE,
-        STREAMABLE, TUMBLR, DIRECT, UNKNOWN
+        STREAMABLE, TUMBLR, YOUTUBE, DIRECT, UNKNOWN
     }
 
     private static final Pattern P_STATUS = Pattern.compile("/status(?:es)?/(\\d+)");
     private static final Pattern P_IG_CODE = Pattern.compile("/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)");
     private static final Pattern P_TT_ID = Pattern.compile("/(?:video|photo)/(\\d+)");
+    /** v6.2: YouTube video id — watch / shorts / embed / live / v / youtu.be */
+    private static final Pattern P_YT_ID = Pattern.compile(
+            "(?:youtu\\.be/|[/.]youtube\\.com/(?:watch\\?v=|shorts/|embed/|live/|v/))([A-Za-z0-9_-]{11})");
 
     private LinkDetector() {}
 
@@ -37,9 +40,18 @@ public final class LinkDetector {
         // v3.5: streamable / tumblr join the chain
         if (u.contains("streamable.com")) return Platform.STREAMABLE;
         if (u.contains("tumblr.com")) return Platform.TUMBLR;
+        // v6.2: YouTube — youtube.com, youtu.be, music.youtube.com, m.youtube.com
+        if (u.contains("youtube.com") || u.contains("youtu.be")) return Platform.YOUTUBE;
         // v3.5: any direct audio file link downloads as audio, no platform needed
         if (u.matches(".*\\.(mp3|m4a|wav|ogg)(\\?.*)?$")) return Platform.DIRECT;
         return Platform.UNKNOWN;
+    }
+
+    /** v6.2: extracts the 11-char video id from any YouTube URL shape. */
+    public static String youtubeId(String url) {
+        if (url == null) return null;
+        Matcher m = P_YT_ID.matcher(url);
+        return m.find() ? m.group(1) : null;
     }
 
     /** Emoji badge per platform — shared by the history, the panel and the hint chip. */
@@ -55,6 +67,7 @@ public final class LinkDetector {
             case LIKEE: return "💚";
             case STREAMABLE: return "▶️";
             case TUMBLR: return "🌀";
+            case YOUTUBE: return "▶";
             case DIRECT: return "🎧";
             default: return "•";
         }
@@ -63,7 +76,7 @@ public final class LinkDetector {
     /** All supported platforms in one line — settings + share text use it. */
     public static String supportedList() {
         return "تيك توك، تويتر/X، انستجرام، فيسبوك، فيميو، بينترست، ريدت، لايك، "
-                + "ستريمابل، تمبلر + أي رابط صوتي مباشر";
+                + "ستريمابل، تمبلر، يوتيوب + أي رابط صوتي مباشر";
     }
 
     private static final Pattern P_URL_ANY = Pattern.compile(
@@ -122,6 +135,7 @@ public final class LinkDetector {
             case LIKEE: return en ? "Likee" : "لايك";
             case STREAMABLE: return en ? "Streamable" : "ستريمابل";
             case TUMBLR: return en ? "Tumblr" : "تمبلر";
+            case YOUTUBE: return en ? "YouTube" : "يوتيوب";
             case DIRECT: return en ? "Audio link" : "رابط صوتي";
             default: return "";
         }
