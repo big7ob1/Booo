@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        Night.apply(this); // v6.2 auto day/night background
         sp = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
         // v5.1: one-shot HUD boot overlay (scanlines + glitch logotype)
         Neon.boot(this);
@@ -648,8 +649,17 @@ public class MainActivity extends Activity {
                 if (openable) {
                     main.setOnClickListener(v -> {
                         try {
+                            String gm = guessMime(target.toString());
+                            // v6.2: video & audio open in the built-in player
+                            if (gm.startsWith("video") || gm.startsWith("audio")) {
+                                startActivity(new Intent(this, PlayerActivity.class)
+                                        .putExtra("uri", target.toString())
+                                        .putExtra("mime", gm)
+                                        .putExtra("title", e.optString("msg", "")));
+                                return;
+                            }
                             Intent open = new Intent(Intent.ACTION_VIEW);
-                            open.setDataAndType(target, guessMime(target.toString()));
+                            open.setDataAndType(target, gm);
                             open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                                     | Intent.FLAG_ACTIVITY_NEW_TASK);
                             startActivity(open);
