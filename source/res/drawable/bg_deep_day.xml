@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v6.2 day variant of bg_deep_v4: the same aurora geometry, lifted to a
+     lighter glass so white text still reads — never a bright theme. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="#FF0B1120"/></shape></item>
+    <item><shape android:shape="rectangle">
+        <gradient android:angle="270" android:startColor="#FF2A3A62" android:endColor="#000B1120"/>
+    </shape></item>
+</layer-list>
