@@ -16,13 +16,13 @@
 - تقاطع أعطال محلي بيطلع في تقرير التشخيص (App.java)
 - Package: `zs.videosaver` — **متغيرهوش أبدًا** (التحديث الذاتي هيبوظ)
 
-## 2) الحالة الحالية (آخر تحديث للملف: بعد إصدار v5.1)
+## 2) الحالة الحالية (آخر تحديث للملف: بعد إصدار v6.0)
 
 | البند | القيمة |
 |---|---|
-| النسخة المنشورة | **v5.1 — versionCode 25** |
-| تاريخ النشر | 2026-12-24 |
-| عدد ملفات java | 26 (20 + 6 كِت NEON الجديدة: Neon, CyberBar, GlitchText, Scanlines, CyberRing, RadarView, NeonCard) |
+| النسخة المنشورة | **v6.0 — versionCode 26** |
+| تاريخ النشر | 2026-12-25 |
+| عدد ملفات java | 30 (26 + Transfer/StatusStore/StatusStudioActivity + كِت NEON) |
 | مكان المصدر | `/home/z/my-project/apps/VideoSaver/` |
 | الـAPK المحلي | `/home/z/my-project/download/Boooo.apk` |
 | الريبو العام | `github.com/big7ob1/Booo` (فرع main) |
