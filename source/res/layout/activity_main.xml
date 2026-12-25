@@ -564,6 +564,27 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/btnStatus"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="17dp" android:layout_height="17dp"
+                android:contentDescription="@string/c_st_title"
+                android:src="@drawable/ic_status"/>
+
+            <TextView
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="@string/c_st_tab"
+                android:textColor="#00E5FF" android:textSize="8.5sp" android:textStyle="bold"/>
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btnBrowser"
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1"
