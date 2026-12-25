@@ -678,6 +678,11 @@ public class SettingsActivity extends Activity {
 
         // v5.1: pinned dock — settings joins the tab network
         android.widget.FrameLayout page = new android.widget.FrameLayout(this);
+        // v6.0.1 crash fix: sc was already the content view (setContentView at
+        // the top) — re-parenting without detaching threw IllegalStateException
+        if (sc.getParent() instanceof ViewGroup) {
+            ((ViewGroup) sc.getParent()).removeView(sc);
+        }
         sc.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         page.addView(sc);
@@ -691,7 +696,8 @@ public class SettingsActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
-        Neon.dock(this, 3, () -> {
+        // v6.0.1: dock indices grew with the Status tab — settings is index 4
+        Neon.dock(this, 4, () -> {
             Intent i = new Intent(this, MainActivity.class)
                     .putExtra("ny_go", "1")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
