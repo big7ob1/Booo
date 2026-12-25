@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -206,6 +207,26 @@ public class SettingsActivity extends Activity {
         updBtn.setOnClickListener(v -> checkForUpdate());
         cUpd.addView(updBtn);
         root.addView(cUpd);
+
+        // ================= Aurora Status Studio — fixed card (v6.0) =================
+        // Grants SAF access to the WhatsApp / WhatsApp Business status folders
+        // and the optional save destination. Nothing is scanned until granted.
+        LinearLayout cSt = card(cardColor(), 14);
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stlp.setMargins(dp(14), dp(10), dp(14), dp(2));
+        cSt.setLayoutParams(stlp);
+        cSt.addView(title(getString(R.string.c_st_title), 14, true));
+        cSt.addView(note(getString(R.string.c_st_note)));
+        cSt.addView(stBtn(getString(R.string.c_st_grant_wa), 41,
+                "primary%3AAndroid%2Fmedia%2Fcom.whatsapp"));
+        cSt.addView(stBtn(getString(R.string.c_st_grant_w4b), 42,
+                "primary%3AAndroid%2Fmedia%2Fcom.whatsapp.w4b"));
+        cSt.addView(stBtn(getString(R.string.c_st_grant_dest), 43, null));
+        TextView stNote = note(StatusStore.treeUri(this, "st_dest").length() > 0
+                ? getString(R.string.c_st_dest_set) : getString(R.string.c_st_media_path));
+        cSt.addView(stNote);
+        root.addView(cSt);
 
         // ================= 01 — الهوية والمظهر =================
         Group gLook = section("01", getString(R.string.c_set_sec1_look));
@@ -685,6 +706,43 @@ public class SettingsActivity extends Activity {
 
     // ================= accordion helpers =================
 
+    /** v6.0: one SAF grant row for the Status Studio card. */
+    private TextView stBtn(String label, final int code, final String initial) {
+        TextView b = new TextView(this);
+        b.setText(label);
+        b.setTextColor(Neon.CYAN);
+        b.setTextSize(13.5f);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(14));
+        g.setStroke(dp(1), 0x5500E5FF);
+        g.setColor(0x1100E5FF);
+        b.setBackground(g);
+        b.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(v -> {
+            try {
+                Intent gi = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                if (initial != null) {
+                    gi.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                            android.net.Uri.parse(
+                                    "content://com.android.externalstorage.documents/document/"
+                                            + initial));
+                }
+                gi.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                        | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(gi, code);
+            } catch (Exception ignored) {}
+        });
+        Neon.press(b);
+        return b;
+    }
+
     /** v5.0: rebuilds the watched-accounts rows (toggle + remove per row). */
     private void renderWatchList() {
         if (llAccts == null) return;
@@ -1103,6 +1161,29 @@ public class SettingsActivity extends Activity {
                 android.widget.Toast.makeText(this, getString(R.string.c_set_saf_perm_fail),
                         android.widget.Toast.LENGTH_SHORT).show();
             }
+        }
+        // v6.0 Aurora Status Studio: 41 WA tree, 42 W4B tree, 43 save destination
+        if (res == RESULT_OK && data != null && data.getData() != null
+                && (req == 41 || req == 42 || req == 43)) {
+            try {
+                android.net.Uri tree = data.getData();
+                getContentResolver().takePersistableUriPermission(tree,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (req == 41) {
+                    StatusStore.setTreeUri(this, "st_tree_wa", tree);
+                    android.widget.Toast.makeText(this,
+                            getString(R.string.c_st_granted), android.widget.Toast.LENGTH_SHORT).show();
+                } else if (req == 42) {
+                    StatusStore.setTreeUri(this, "st_tree_w4b", tree);
+                    android.widget.Toast.makeText(this,
+                            getString(R.string.c_st_granted), android.widget.Toast.LENGTH_SHORT).show();
+                } else {
+                    StatusStore.setTreeUri(this, "st_dest", tree);
+                    android.widget.Toast.makeText(this,
+                            getString(R.string.c_st_dest_set), android.widget.Toast.LENGTH_SHORT).show();
+                    recreate();
+                }
+            } catch (Exception ignored) {}
         }
     }
 
