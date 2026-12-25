@@ -20,7 +20,7 @@ ok = True
 for jf in JAVA:
     src = jf.read_text(encoding="utf-8")
     for kind, pool in (("R.id.", None), ("R.drawable.", DRAWABLES), ("R.string.", STRINGS)):
-        for ref in set(re.findall(re.escape(kind) + r"(\w+)", src)):
+        for ref in set(re.findall(r"(?<!android\.)" + re.escape(kind) + r"(\w+)", src)):
             if kind == "R.id.":
                 defined = set()
                 for lf in LAYOUTS:
