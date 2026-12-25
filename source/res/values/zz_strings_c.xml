@@ -316,6 +316,47 @@
     <string name="c_upd_http_code">"سيرفر التحديث رد برمز HTTP %1$d"</string>
     <string name="c_upd_interrupted">"التنزيل اتقطع — حاول تاني"</string>
 
+    <!-- ============ v6.0 Aurora Core Engine (d_ny / c_dls additions) ============ -->
+    <string name="c_dls_dup">"الرابط ده شغّال فعليًا — موجود في الطابور أو بينزل الآن"</string>
+    <string name="c_dls_backoff_wait">"المصدر طلب تهديئة — استكمال بعد %1$s ث"</string>
+    <string name="c_dls_eta">"⏳ متبقي تقريبًا %1$s"</string>
+    <string name="c_dls_pause">"إيقاف مؤقت للكل"</string>
+    <string name="c_dls_resume">"استكمال الكل"</string>
+    <string name="c_dls_corrupt">"الاستجابة ناقصة أو تالفة — اتمنع الحفظ عشان ما يوصلش ملف بايظ"</string>
+
+    <!-- ============ v6.0 Aurora Status Studio (c_st_) ============ -->
+    <string name="c_st_title">"استوديو الحالات"</string>
+    <string name="c_st_tab">"الحالات"</string>
+    <string name="c_st_tab_photos">"الصور"</string>
+    <string name="c_st_tab_videos">"الفيديو"</string>
+    <string name="c_st_tab_saved">"المحفوظ"</string>
+    <string name="c_st_note">"حِفظ حالات واتساب وواتساب بيزنس (صور وفيديو) من غير ما نلمس أي بيانات خاصة — بنقرا المجلد اللي بتصريحك أنت بس."</string>
+    <string name="c_st_media_path">"مسار الحالات: Android/media/…/WhatsApp/Media/.Statuses"</string>
+    <string name="c_st_grant_wa">"منح وصول حالات واتساب"</string>
+    <string name="c_st_grant_w4b">"منح وصول واتساب بيزنس"</string>
+    <string name="c_st_grant_dest">"مجلد الحفظ (اختياري)"</string>
+    <string name="c_st_granted">"اتمنح الوصول — افتح استوديو الحالات من الدوك"</string>
+    <string name="c_st_dest_set">"الحالات الجديدة هتتحفظ في المجلد اللي اخترته"</string>
+    <string name="c_st_search">"فلترة بالاسم…"</string>
+    <string name="c_st_rescan">"فحص جديد"</string>
+    <string name="c_st_more">"كمّل الباقي"</string>
+    <string name="c_st_grant_here">"منح الوصول من هنا ›"</string>
+    <string name="c_st_perm">"محتاجين تصريح مجلد الحالات — منحه من الإعدادات أو من الزر تحت"</string>
+    <string name="c_st_no_media">"مفيش حالات ظاهرة دلوقتي — افتح واتساب وشوف الحالات الأول"</string>
+    <string name="c_st_no_saved">"لسه محفظتش أي حالة من الاستوديو"</string>
+    <string name="c_st_scan">"بفحص المجلد…"</string>
+    <string name="c_st_count">"%1$s حالة ظاهرة"</string>
+    <string name="c_st_saved_count">"%1$s حالة محفوظة"</string>
+    <string name="c_st_sel_count">"تم تحديد %1$s"</string>
+    <string name="c_st_save_sel">"حفظ المحدد"</string>
+    <string name="c_st_save">"حفظ"</string>
+    <string name="c_st_share">"مشاركة"</string>
+    <string name="c_st_open">"فتح"</string>
+    <string name="c_st_who_wa">"WhatsApp"</string>
+    <string name="c_st_who_w4b">"WhatsApp Business"</string>
+    <string name="c_st_ok">"اتحفظ %1$s في الاستوديو ✓"</string>
+    <string name="c_st_err">"فشل الحفظ: %1$s"</string>
+
     <!-- ============ v5.1 NEON kit (d_ny_) ============ -->
     <string name="d_ny_boot_sub">"SYSTEM ONLINE — جاهز للتنزيل"</string>
     <string name="d_ny_menu_title">"BOOOO://MENU"</string>
