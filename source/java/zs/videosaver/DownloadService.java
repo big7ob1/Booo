@@ -571,20 +571,39 @@ public class DownloadService extends Service {
                     info = new Extractors.VideoInfo(j.url, "", null);
                     info.kind = "audio";
                 } else if (j.audio) {
-                    // v3.3 audio path: resolve the post, then ride its sound track
-                    info = resolveWithRetry(j, p, j.url, cycle == 1);
-                    if (info.audioUrl == null || info.audioUrl.trim().length() == 0) {
-                        if ("audio".equals(info.kind)) {
-                            // music-only post: the main URL IS the audio track
-                        } else {
-                            throw new Exception(getString(R.string.c_dls_no_audio_track));
+                    // v6.2 audio quality: cobalt re-encodes the sound track to
+                    // MP3 at the chosen bitrate (128/192/320) — the platform's
+                    // own audio ride stays as the fallback
+                    info = null;
+                    if (p != LinkDetector.Platform.DIRECT) {
+                        try {
+                            int ab = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                    .getInt("audio_bitrate", 1);
+                            int kbps = ab == 0 ? 128 : ab == 2 ? 320 : 192;
+                            String au = Extractors.cobaltAudio(j.url, kbps);
+                            Extractors.VideoInfo ca = new Extractors.VideoInfo(au, "", null);
+                            ca.kind = "audio";
+                            info = ca;
+                        } catch (Exception ce) {
+                            broadcast(j, "start", getString(R.string.c_dls_audio_fallback), null);
                         }
-                    } else {
-                        Extractors.VideoInfo ai = new Extractors.VideoInfo(info.audioUrl,
-                                info.audioTitle == null || info.audioTitle.length() == 0
-                                        ? info.title : info.audioTitle, info.referer);
-                        ai.kind = "audio";
-                        info = ai;
+                    }
+                    if (info == null) {
+                        // v3.3 audio path: resolve the post, then ride its sound track
+                        info = resolveWithRetry(j, p, j.url, cycle == 1);
+                        if (info.audioUrl == null || info.audioUrl.trim().length() == 0) {
+                            if ("audio".equals(info.kind)) {
+                                // music-only post: the main URL IS the audio track
+                            } else {
+                                throw new Exception(getString(R.string.c_dls_no_audio_track));
+                            }
+                        } else {
+                            Extractors.VideoInfo ai = new Extractors.VideoInfo(info.audioUrl,
+                                    info.audioTitle == null || info.audioTitle.length() == 0
+                                            ? info.title : info.audioTitle, info.referer);
+                            ai.kind = "audio";
+                            info = ai;
+                        }
                     }
                 } else if (cycle == 1 && j.direct != null && j.direct.length() > 0) {
                     // quality picked in the panel — download that exact rendition
