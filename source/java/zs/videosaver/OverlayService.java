@@ -58,7 +58,7 @@ public class OverlayService extends Service {
     private static final int[] ICONS = {R.drawable.ic_b1, R.drawable.ic_b2, R.drawable.ic_b3, R.drawable.ic_b4};
 
     private WindowManager wm;
-    private View root, bubble, tab;
+    private View root, bubble, tab, ring;
     private WindowManager.LayoutParams params;
     private boolean collapsed = false;
     private boolean panelOpen = false;
@@ -169,6 +169,7 @@ public class OverlayService extends Service {
         root = LayoutInflater.from(this).inflate(R.layout.view_bubble, null);
         bubble = root.findViewById(R.id.btnBubble);
         tab = root.findViewById(R.id.tabHandle);
+        ring = root.findViewById(R.id.bubbleRing);
         params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 overlayType(),
@@ -190,6 +191,8 @@ public class OverlayService extends Service {
         ((ImageView) bubble).setImageResource(ICONS[Math.max(0, Math.min(ICONS.length - 1, iconIdx))]);
         bubble.setAlpha(opacityPct / 100f);
         tab.setAlpha(opacityPct / 100f);
+        // v5.1 fix: the halo follows the opacity setting too
+        if (ring != null) ring.setAlpha(opacityPct / 100f * 0.9f);
         // theme color + size (v2.0 settings)
         bubble.setBackgroundTintList(android.content.res.ColorStateList.valueOf(themeColor));
         bubble.setScaleX(bubbleScale);
@@ -327,8 +330,9 @@ public class OverlayService extends Service {
     private int dp(float v) { return (int) (v * density); }
 
     private void clampXY() {
-        int maxX = screenW - dp(58);
-        int maxY = screenH - dp(58);
+        // v5.1 fix: the window grew to 76dp (halo ring) — clamp against that
+        int maxX = screenW - dp(74);
+        int maxY = screenH - dp(74);
         if (params.x < 0) params.x = 0;
         if (params.y < 0) params.y = 0;
         if (!collapsed && params.x > maxX) params.x = maxX;
@@ -373,13 +377,13 @@ public class OverlayService extends Service {
                     }
                     if (!collapsed) {
                         boolean nearLeft = params.x < dp(30);
-                        boolean nearRight = params.x > screenW - dp(58) - dp(30);
+                        boolean nearRight = params.x > screenW - dp(74) - dp(30);
                         if (edgeMode == 1 && (nearLeft || nearRight)) {
                             collapseToEdge(nearLeft);
                         } else {
-                            // magnet: stick to the nearest side
-                            boolean left = params.x + dp(29) < screenW / 2f;
-                            params.x = left ? dp(8) : screenW - dp(58) - dp(8);
+                            // magnet: stick to the nearest side (76dp window math)
+                            boolean left = params.x + dp(37) < screenW / 2f;
+                            params.x = left ? dp(8) : screenW - dp(74);
                             try { wm.updateViewLayout(root, params); } catch (Exception ignored) {}
                         }
                     }
@@ -405,6 +409,8 @@ public class OverlayService extends Service {
         collapsed = true;
         bubble.setVisibility(View.GONE);
         tab.setVisibility(View.VISIBLE);
+        // v5.1 fix: the spinning halo must not glow behind the edge tab
+        if (ring != null) ring.setVisibility(View.GONE);
         params.x = left ? 0 : screenW - dp(16);
         if (params.y > screenH - dp(46)) params.y = screenH - dp(46);
         if (params.y < 0) params.y = 0;
@@ -417,8 +423,9 @@ public class OverlayService extends Service {
         collapsed = false;
         bubble.setVisibility(View.VISIBLE);
         tab.setVisibility(View.GONE);
+        if (ring != null) ring.setVisibility(View.VISIBLE);
         boolean wasLeft = params.x < screenW / 2f;
-        params.x = wasLeft ? dp(16) : screenW - dp(58) - dp(16);
+        params.x = wasLeft ? dp(16) : screenW - dp(74) - dp(16);
         clampXY();
         try { wm.updateViewLayout(root, params); } catch (Exception ignored) {}
         savePos();
