@@ -99,7 +99,7 @@
     <string name="b_brw_sent_to_app">Sent to the app — the download will start automatically ✓</string>
 
     <!-- ===== layouts (b_lay_) ===== -->
-    <string name="b_lay_headline">Where to\ndownload today?</string>
+    <string name="b_lay_headline">Download any video\nfrom any platform</string>
     <string name="b_lay_tagline">Paste any link — the engine handles the rest</string>
     <string name="b_lay_ready_paste">Ready to paste</string>
     <string name="b_lay_smart_paste">Smart paste</string>
@@ -109,9 +109,11 @@
     <string name="b_lay_stat_mb">Data saved 💾</string>
     <string name="b_lay_open_last">Last file 📂</string>
     <string name="b_lay_copy">Copy 🧷</string>
-    <string name="b_lay_trips_title">Recent journeys</string>
-    <string name="b_lay_hist_btn">History 👁</string>
-    <string name="b_lay_hist_title">Latest downloads</string>
+    <string name="b_lay_trips_title">Recent downloads</string>
+    <string name="b_lay_hist_btn">Full history</string>
+    <string name="b_lay_hist_title">Download log</string>
+    <string name="b_lay_hist_more">Show all ▾  (%1$d)</string>
+    <string name="b_lay_hist_less">Collapse ▴</string>
     <string name="b_lay_clear_btn">Clear 🗑</string>
     <string name="b_lay_share_btn">Share the app 🚀 — download videos from 10 platforms with a floating button</string>
     <string name="b_lay_nav_files">My files</string>
