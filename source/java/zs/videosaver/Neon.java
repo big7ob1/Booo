@@ -285,7 +285,9 @@ public final class Neon {
             final View it = a.findViewById(ids[i]);
             if (it == null) continue;
             press(it);
-            if (i == 2) {
+            // v6.0.1 fix: the paste core moved to index 3 when the Status tab
+            // joined the dock — index 2 is the browser now
+            if (i == 3) {
                 if (coreAction != null) it.setOnClickListener(v -> coreAction.run());
             } else {
                 final Class<?> t = targets[i];
