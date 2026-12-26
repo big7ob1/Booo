@@ -71,6 +71,12 @@ public class DownloadService extends Service {
     public static final String EXTRA_PLAT = "plat";
     /** v3.5: the source page URL rides along so history can re-download. */
     public static final String EXTRA_SRC_URL = "src_url";
+    /** v6.5 #4: queue priority — 1 jumps ahead of the waiting queue. */
+    public static final String EXTRA_PRIO = "prio";
+    /** v6.5 #5: first-frame dHash of the finished file (dedup guard). */
+    public static final String EXTRA_PHASH = "ph";
+    /** v6.5 #5: display name of the library twin the guard matched. */
+    public static final String EXTRA_DUPNAME = "dup_name";
     /** v6.0 Aurora Core: REAL measured speed (bytes/s) + ETA seconds. */
     public static final String EXTRA_BPS = "bps";
     public static final String EXTRA_ETA = "eta";
@@ -143,6 +149,7 @@ public class DownloadService extends Service {
                     o.put("d", j[1]);
                     o.put("r", j[2]);
                     o.put("a", j[3]);
+                    o.put("p", j.length > 4 ? j[4] : "0");
                     arr.put(o);
                 }
             }
@@ -175,7 +182,8 @@ public class DownloadService extends Service {
                     String u = o.optString("u", "");
                     if (u.startsWith("http")) {
                         QUEUE.add(new String[]{u, o.optString("d", ""),
-                                o.optString("r", ""), o.optString("a", "0")});
+                                o.optString("r", ""), o.optString("a", "0"),
+                                o.optString("p", "0")});
                         restored++;
                     }
                 }
@@ -257,12 +265,18 @@ public class DownloadService extends Service {
                 return START_NOT_STICKY;
             }
         }
+        // v6.5 #4: fresh user intent (paste core / bubble) rides ahead of
+        // background redownloads and watch-engine fetches in the queue —
+        // gated by the "prio_new" settings chip (default: on)
+        boolean prio = intent.getIntExtra(EXTRA_PRIO, 0) == 1
+                && getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                        .getInt("prio_new", 1) == 1;
         boolean queued;
         synchronized (GATE) {
             queued = QUEUE.size() < QUEUE_MAX;
             if (queued) QUEUE.add(new String[]{fUrl,
                     fDirect == null ? "" : fDirect, fRef == null ? "" : fRef,
-                    fAudio ? "1" : "0"});
+                    fAudio ? "1" : "0", prio ? "1" : "0"});
         }
         if (!queued) {
             alert(nm, getString(R.string.c_dls_queue_full, String.valueOf(QUEUE_MAX)), null);
@@ -358,7 +372,14 @@ public class DownloadService extends Service {
                         try { GATE.wait(); } catch (InterruptedException e) { return; }
                         continue;
                     }
-                    String[] job = QUEUE.remove(0);
+                    // v6.5 #4: highest priority first — the "just pasted" item
+                    // starts before older background work still waiting
+                    int pick = 0;
+                    for (int qi = 0; qi < QUEUE.size(); qi++) {
+                        String[] qe = QUEUE.get(qi);
+                        if (qe.length > 4 && "1".equals(qe[4])) { pick = qi; break; }
+                    }
+                    String[] job = QUEUE.remove(pick);
                     String u = job[0];
                     j = new ActiveJob(slot, u,
                             job[1].length() > 0 ? job[1] : null,
@@ -542,6 +563,67 @@ public class DownloadService extends Service {
      * through a different source until one produces a valid file. An expired
      * signed URL (403/410) just re-resolves — no backend is banned.
      */
+    // v6.5 #5 pending broadcast fields — attached to the next STATE broadcast
+    private static volatile String pendingPh = null;
+    private static volatile String pendingDup = null;
+
+    /**
+     * Perceptual duplicate guard: dHash the first frame (or the image), walk
+     * the history fingerprints, and act per "vis_dedup": 1 = save + warn,
+     * 2 = discard the new twin silently, 0/other = pass through unchecked.
+     * A failed fingerprint never blocks a legitimate download.
+     */
+    private Uri handleVisualDup(ActiveJob j, Extractors.VideoInfo info,
+                                Uri saved, String baseName) {
+        try {
+            int mode = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                    .getInt("vis_dedup", 1);
+            if (mode == 0 || saved == null) return saved;
+            String kind = info == null || info.kind == null ? "video" : info.kind;
+            String ph = kind.startsWith("image") || kind.startsWith("photo")
+                    ? MediaHash.imageUri(this, saved)
+                    : MediaHash.videoUri(this, saved);
+            if (ph == null) return saved;
+            android.content.SharedPreferences sp =
+                    getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
+            org.json.JSONArray hist = new org.json.JSONArray(sp.getString("history", "[]"));
+            String twin = null;
+            for (int i = 0; i < hist.length(); i++) {
+                org.json.JSONObject e = hist.optJSONObject(i);
+                String other = e == null ? "" : e.optString("ph", "");
+                if (other.length() == 0) continue;
+                if (MediaHash.isDupe(ph, other)) { twin = e.optString("msg", ""); break; }
+            }
+            pendingPh = ph;
+            if (twin == null) return saved;
+            if (mode == 2) {
+                deleteSaved(saved);
+                String msg = getString(R.string.c_dls_dedup_skip, baseName);
+                alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE), msg, null);
+                broadcastStatic("fail", msg, null, j.srcUrl, j.plat);
+                return null;
+            }
+            pendingDup = twin;
+            return saved; // warn mode: the done toast carries the twin's name
+        } catch (Throwable t) {
+            return saved;
+        }
+    }
+
+    /** Best-effort removal of a just-saved twin (MediaStore or SAF). */
+    private void deleteSaved(Uri u) {
+        try {
+            if ("content".equals(u.getScheme())) {
+                try { getContentResolver().delete(u, null, null); return; }
+                catch (Exception ignored) {}
+                try { android.provider.DocumentsContract.deleteDocument(
+                        getContentResolver(), u); } catch (Exception ignored) {}
+            } else if ("file".equals(u.getScheme())) {
+                new java.io.File(u.getPath()).delete();
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void runJob(ActiveJob j) {
         Extractors.applyPrefs(this); // pace / watermark / filename settings live here
         j.plat = LinkDetector.detect(j.url).name();
@@ -627,6 +709,10 @@ public class DownloadService extends Service {
                     Uri saved = downloadToGallery(j, info, baseName, cycle == 3);
                     Extractors.clearBans(key);
                     if (j.cancelled) return;
+                    // v6.5 #5: visual duplicate guard — fingerprint the saved
+                    // file against the library before reporting success
+                    saved = handleVisualDup(j, info, saved, baseName);
+                    if (saved == null) return; // auto-skip discarded the twin
                     // session totals for the stats bento
                     android.content.SharedPreferences stats = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
                     stats.edit().putLong("total_dl", stats.getLong("total_dl", 0) + j.savedCount)
@@ -1295,6 +1381,10 @@ public class DownloadService extends Service {
         if (uri != null) i.putExtra(EXTRA_URI, uri);
         if (j.plat != null) i.putExtra(EXTRA_PLAT, j.plat);
         if (j.srcUrl != null) i.putExtra(EXTRA_SRC_URL, j.srcUrl);
+        if (pendingPh != null) i.putExtra(EXTRA_PHASH, pendingPh);
+        if (pendingDup != null) i.putExtra(EXTRA_DUPNAME, pendingDup);
+        pendingPh = null;
+        pendingDup = null;
         i.putExtra(EXTRA_SLOT, j.slot);
         sendBroadcast(i);
     }
