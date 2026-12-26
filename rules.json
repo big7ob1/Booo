@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "date": "2026-12-26",
+  "note": "Boooo OTA platform rules — hot data for the extraction layer. Bigger v means newer. Missing nodes fall back to compiled defaults, so old apps ignore new fields.",
+  "pace_ms_default": 700,
+  "platforms": {
+    "tiktok": {
+      "tikwm_base": "https://www.tikwm.com/api/",
+      "tikwm_base_alt": "https://api.tikwm.com/api/",
+      "web_first_delay_ms": 1200,
+      "web_retry_delay_ms": 2500
+    },
+    "twitter": {
+      "bearer": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA"
+    },
+    "instagram": {
+      "doc_id": "8845758582119845",
+      "app_id": "936619743392459",
+      "ua": "Instagram 275.0.0.27.98 Android (27/14; 420dpi; 1080x2340; samsung; SM-G991B; o1s; exynos2100; en_US; 458229237)"
+    },
+    "facebook": {
+      "og_ua": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
+    },
+    "youtube": {
+      "piped": [
+        "https://api.piped.private.coffee",
+        "https://pipedapi.adminforge.de",
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.leptons.xyz"
+      ],
+      "invidious": [
+        "https://invidious.f5.si",
+        "https://inv.nadeko.net",
+        "https://yewtu.be"
+      ]
+    },
+    "shared": {
+      "ua_desktop": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    }
+  }
+}
