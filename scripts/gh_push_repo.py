@@ -30,12 +30,12 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 31, "6.3"
-CHANGELOG = ("v6.3 — صفحة المصمم الاحترافية (حسابات تيكتوك @drbirlen وانستجرام "
-             "@drbe_rlin بتفتح تطبيقهم مباشرة)، إصلاح الرجوع من المتصفح وملفاتي "
-             "والحالات كان بيخرج من التطبيق كله (بيقول الرجوع للرئيسية)، والزر "
-             "المدور في القائمة السفلية بقى ظاهر كامل مع هالة نيون وكونسول زجاجي "
-             "أفخم ب68dp. ")
+VERSION_CODE, VERSION_NAME = 32, "6.4"
+CHANGELOG = ("v6.4 — الوضع النهاري بشق الأنفس: تبديل حقيقي للوضع الليلي/النهاري "
+             "في كل الشاشات (كان بيحفظ الاختيار بس مبيغيرش حاجة)، بحث موحّد في "
+             "المتصفح: مربح واحد واختيار المنصة والتدفق يفتح داخل التطبيق، وتصلات "
+             "خفية: كروت الإعدادات كانت مفصولة عن مبدّل الوضع وشاشات ملفاتي/الحالات "
+             "كانت بره نظام الوضع نهائيًا. ")
 PUBLISHED_AT = "2026-12-25"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
