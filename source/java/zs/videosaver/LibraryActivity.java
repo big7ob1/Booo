@@ -16,6 +16,7 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -61,6 +62,11 @@ public class LibraryActivity extends Activity {
     private TextView tvCount;
     private TextView[] chips = new TextView[4];
     private String filter = "all";
+    // v6.5 #6: arabic-aware search + category chips (LibraryIndex)
+    private android.widget.EditText etSearch;
+    private String searchQ = "";
+    private String catFilter = "all";
+    private TextView[] catChips;
     // v6.2: grid/list view switch + multi-select mode
     private boolean gridView = false;
     private final Set<String> sel = new HashSet<>();
@@ -145,6 +151,57 @@ public class LibraryActivity extends Activity {
         }
         root.addView(chipsRow);
         restyleChips();
+
+        // v6.5 #6: instant arabic-aware search over the library
+        etSearch = new android.widget.EditText(this);
+        etSearch.setHint(getString(R.string.b_lib_search_ph));
+        etSearch.setTextSize(13.5f);
+        etSearch.setTextColor(Neon.TXT);
+        etSearch.setHintTextColor(0xFF5A6B85);
+        etSearch.setSingleLine(true);
+        etSearch.setBackground(Neon.panel(this, Neon.PANEL, 0xFF2A3A5C, 12));
+        etSearch.setPadding(dp(14), dp(9), dp(14), dp(9));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(8);
+        etSearch.setLayoutParams(slp);
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                String q = LibraryIndex.norm(s.toString());
+                if (!q.equals(searchQ)) { searchQ = q; render(); }
+            }
+        });
+        root.addView(etSearch);
+
+        // v6.5 #6: rule-based category chips — the library files itself
+        HorizontalScrollView catScroll = new HorizontalScrollView(this);
+        catScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout catRow = new LinearLayout(this);
+        catRow.setOrientation(LinearLayout.HORIZONTAL);
+        catRow.setPadding(0, dp(8), 0, 0);
+        String[] tags = {"all", "cooking", "sports", "music", "education",
+                "comedy", "tech", "religion", "other"};
+        catChips = new TextView[tags.length];
+        for (int i = 0; i < tags.length; i++) {
+            final String tag = tags[i];
+            TextView c = new TextView(this);
+            c.setText(LibraryIndex.label(tag));
+            c.setTextSize(12);
+            c.setPadding(dp(12), dp(7), dp(12), dp(7));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) clp.leftMargin = dp(6);
+            c.setLayoutParams(clp);
+            c.setOnClickListener(v -> { catFilter = tag; restyleCatChips(); render(); });
+            catChips[i] = c;
+            catRow.addView(c);
+        }
+        catScroll.addView(catRow);
+        root.addView(catScroll);
+        restyleCatChips();
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
@@ -560,10 +617,36 @@ public class LibraryActivity extends Activity {
 
     private boolean matches(MediaItem it) {
         String m = it.mime == null ? "" : it.mime;
-        if (filter.equals("video")) return m.startsWith("video");
-        if (filter.equals("image")) return m.startsWith("image");
-        if (filter.equals("audio")) return m.startsWith("audio");
+        if (filter.equals("video") && !m.startsWith("video")) return false;
+        if (filter.equals("image") && !m.startsWith("image")) return false;
+        if (filter.equals("audio") && !m.startsWith("audio")) return false;
+        // v6.5 #6: search tokens + category tag
+        if (searchQ.length() > 0 && !LibraryIndex.match(it.name, searchQ)) return false;
+        if (!catFilter.equals("all")
+                && !LibraryIndex.tag(it.name, m).equals(catFilter)) return false;
         return true;
+    }
+
+    /** Selected styling for the category chips row. */
+    private void restyleCatChips() {
+        if (catChips == null) return;
+        String[] tags = {"all", "cooking", "sports", "music", "education",
+                "comedy", "tech", "religion", "other"};
+        for (int i = 0; i < catChips.length; i++) {
+            boolean on = tags[i].equals(catFilter);
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(15));
+            if (on) {
+                g.setColor(0x1400E5FF);
+                g.setStroke(dp(1), Neon.CYAN);
+                catChips[i].setTextColor(Neon.CYAN);
+            } else {
+                g.setColor(0x0F16213A);
+                g.setStroke(dp(1), 0xFF223258);
+                catChips[i].setTextColor(0xFF8FA3BF);
+            }
+            catChips[i].setBackground(g);
+        }
     }
 
     private View row(MediaItem it, java.text.SimpleDateFormat df) {
