@@ -40,7 +40,7 @@ public class DesignerActivity extends Activity {
 
         ScrollView sc = new ScrollView(this);
         sc.setFillViewport(true);
-        sc.setBackgroundColor(Neon.BG0);
+        sc.setBackgroundColor(Night.pageBg(this)); // v6.4: follows day/night
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
