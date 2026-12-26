@@ -74,6 +74,16 @@
     <string name="b_des_whatsapp_title">WhatsApp +201091232230</string>
     <string name="b_des_whatsapp_hint">Instant messaging</string>
     <string name="b_des_whatsapp_failed">Could not open WhatsApp</string>
+    <string name="b_des_social_title">Follow me</string>
+    <string name="b_des_tiktok_title">TikTok</string>
+    <string name="b_des_tiktok_handle">\u200f@drbirlen</string>
+    <string name="b_des_tiktok_hint">Design drops, app videos and direct support</string>
+    <string name="b_des_insta_title">Instagram</string>
+    <string name="b_des_insta_handle">\u200f@drbe_rlin</string>
+    <string name="b_des_insta_hint">UI shots and ideas before they ship in the app</string>
+    <string name="b_des_contact_title">Direct contact</string>
+    <string name="b_des_badge_live">Aurora design — version %1$s</string>
+    <string name="b_des_open_failed">No browser available to open the link</string>
     <string name="b_des_footer1">Every detail of the Boooo interface — from the colors to the effects —</string>
     <string name="b_des_footer2">designed and hand-crafted by Mahmoud Sawan</string>
     <string name="b_des_copyright">Boooo © Mahmoud Sawan</string>
