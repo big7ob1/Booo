@@ -77,6 +77,16 @@
     <string name="b_des_whatsapp_title">واتساب +201091232230</string>
     <string name="b_des_whatsapp_hint">مراسلة فورية</string>
     <string name="b_des_whatsapp_failed">تعذر فتح واتساب</string>
+    <string name="b_des_social_title">تابعني على منصاتي</string>
+    <string name="b_des_tiktok_title">تيك توك</string>
+    <string name="b_des_tiktok_handle">\u200f@drbirlen</string>
+    <string name="b_des_tiktok_hint">جديدات التصميم، فيديوهات التطبيق، ودعم مباشر</string>
+    <string name="b_des_insta_title">انستجرام</string>
+    <string name="b_des_insta_handle">\u200f@drbe_rlin</string>
+    <string name="b_des_insta_hint">صور وأفكار الواجهات قبل ما توصل للتطبيق</string>
+    <string name="b_des_contact_title">تواصل مباشر</string>
+    <string name="b_des_badge_live">تصميم Aurora — الإصدار %1$s</string>
+    <string name="b_des_open_failed">المتصفح مش متاح لفتح الرابط</string>
     <string name="b_des_footer1">كل تفاصيل واجهة Boooo — من الألوان إلى التأثيرات —</string>
     <string name="b_des_footer2">مصممة وتنفيذها يدويًا بواسطة محمود صوان</string>
     <string name="b_des_copyright">Boooo © محمود صوان</string>
