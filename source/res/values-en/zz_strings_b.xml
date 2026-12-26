@@ -100,6 +100,9 @@
     <string name="b_brw_start_title">Boooo browser</string>
     <string name="b_brw_start_sub">Watch while you browse — when you reach a video, tap&lt;br&gt;“Download from this page” below</string>
     <string name="b_brw_start_hint">The green button lights up when you reach a video on a supported platform:&lt;br&gt;TikTok • Twitter/X • Instagram • Facebook • Vimeo • Pinterest&lt;br&gt;&lt;br&gt;🔑 Log in to any platform here — the login session is used automatically&lt;br&gt;in downloads, and private posts become downloadable</string>
+    <string name="b_brw_search_ph">Type a keyword… or paste a video link</string>
+    <string name="b_brw_search_title">Unified search</string>
+    <string name="b_brw_search_hint">One box, six platforms — results open here and the download chip lights up on its own</string>
     <string name="b_brw_enter_url">Type an address first</string>
     <string name="b_brw_invalid_url">Invalid address</string>
     <string name="b_brw_dl_page_plat">Download from this page ⬇ (%1$s)</string>
