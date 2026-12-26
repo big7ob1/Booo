@@ -180,18 +180,37 @@ public final class Extractors {
     private static final Pattern P_TUMBLR_IFRAME = Pattern.compile(
             "tumblr\\.com/video/([^/\"']+)/([0-9]+)");
 
-    private static final String UA_FBHIT =
+    // ---- v6.5 OTA rules: these knobs are LIVE from RuleBook (rules.json can
+    //      be hot-swapped from GitHub without an APK update); the DEF values
+    //      are the compiled fallback when a rules node is missing.
+    private static final String UA_FBHIT_DEF =
             "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
-    private static final String UA_DESKTOP =
+    private static final String UA_DESKTOP_DEF =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-    private static final String IG_UA =
+    private static final String IG_UA_DEF =
             "Instagram 275.0.0.27.98 Android (27/14; 420dpi; 1080x2340; samsung; SM-G991B; o1s; exynos2100; en_US; 458229237)";
     /** Public web-client bearer used by cobalt (twitter.js). */
-    private static final String X_BEARER =
+    private static final String X_BEARER_DEF =
             "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
     /** PolarisPostActionLoadPostQueryQuery doc_id used by cobalt (instagram.js). */
-    private static final String IG_DOC_ID = "8845758582119845";
-    private static final String IG_APP_ID = "936619743392459";
+    private static final String IG_DOC_ID_DEF = "8845758582119845";
+    private static final String IG_APP_ID_DEF = "936619743392459";
+
+    static String uaFbhit() { return RuleBook.str("platforms.facebook.og_ua", UA_FBHIT_DEF); }
+    static String uaDesktop() { return RuleBook.str("platforms.shared.ua_desktop", UA_DESKTOP_DEF); }
+    static String igUa() { return RuleBook.str("platforms.instagram.ua", IG_UA_DEF); }
+    static String xBearer() { return RuleBook.str("platforms.twitter.bearer", X_BEARER_DEF); }
+    static String igDocId() { return RuleBook.str("platforms.instagram.doc_id", IG_DOC_ID_DEF); }
+    static String igAppId() { return RuleBook.str("platforms.instagram.app_id", IG_APP_ID_DEF); }
+    static String tikwmBase() { return RuleBook.str("platforms.tiktok.tikwm_base", "https://www.tikwm.com/api/"); }
+    static String tikwmBaseAlt() { return RuleBook.str("platforms.tiktok.tikwm_base_alt", "https://api.tikwm.com/api/"); }
+    static String tikwmHost() { return tikwmBase().replace("/api/", "").replace("/api", ""); }
+    static String[] pipedHosts() {
+        return RuleBook.arr("platforms.youtube.piped", PIPED_HOSTS_DEF);
+    }
+    static String[] invidiousHosts() {
+        return RuleBook.arr("platforms.youtube.invidious", INVIDIOUS_HOSTS_DEF);
+    }
 
     private static final Random RNG = new Random();
 
@@ -241,17 +260,9 @@ public final class Extractors {
     }
 
     private static VideoInfo doResolve(LinkDetector.Platform p, String url, Context ctx) throws Exception {
-        if (p == LinkDetector.Platform.TIKTOK) return tikTok(url, ctx);
-        if (p == LinkDetector.Platform.TWITTER) return twitter(url, ctx);
-        if (p == LinkDetector.Platform.INSTAGRAM) return instagram(url, ctx);
-        if (p == LinkDetector.Platform.FACEBOOK) return facebook(url, ctx);
-        if (p == LinkDetector.Platform.VIMEO) return vimeo(url, ctx);
-        if (p == LinkDetector.Platform.PINTEREST) return pinterest(url, ctx);
-        if (p == LinkDetector.Platform.REDDIT) return reddit(url, ctx);
-        if (p == LinkDetector.Platform.LIKEE) return likee(url, ctx);
-        if (p == LinkDetector.Platform.STREAMABLE) return streamable(url, ctx);
-        if (p == LinkDetector.Platform.TUMBLR) return tumblr(url, ctx);
-        if (p == LinkDetector.Platform.YOUTUBE) return youtube(url, ctx);
+        // v6.5: dispatch through the plugin registry — one interface, no ladder
+        Plugin pl = Plugins.forPlatform(p);
+        if (pl != null) return pl.resolve(url, ctx);
         throw new Exception("المنصة غير مدعومة — " + LinkDetector.supportedList() + " فقط");
     }
 
@@ -279,24 +290,22 @@ public final class Extractors {
      * their chain already picks the best playable rendition.
      */
     public static List<Variant> qualityVariants(LinkDetector.Platform p, String url, Context ctx) throws Exception {
-        if (p == LinkDetector.Platform.TIKTOK) return tikTokVariants(url);
-        if (p == LinkDetector.Platform.TWITTER) return twitterVariants(url);
-        if (p == LinkDetector.Platform.INSTAGRAM) return instagramVariants(url, ctx);
-        if (p == LinkDetector.Platform.YOUTUBE) return youtubeVariants(url);
+        Plugin pl = Plugins.forPlatform(p);
+        if (pl != null) return pl.variants(url, ctx);
         throw new Exception("مفيش جودات متعددة للمنصة دي — الافتراضي هو الأفضل");
     }
 
     // ================= v6.2: YouTube — Piped / Invidious multi-instance =================
 
     /** Open Piped API instances — healthy ones first, cooling hosts last. */
-    private static final String[] PIPED_HOSTS = {
+    private static final String[] PIPED_HOSTS_DEF = {
             "https://api.piped.private.coffee",
             "https://pipedapi.adminforge.de",
             "https://pipedapi.kavin.rocks",
             "https://pipedapi.leptons.xyz"};
 
     /** Open Invidious API instances — the second ring behind Piped. */
-    private static final String[] INVIDIOUS_HOSTS = {
+    private static final String[] INVIDIOUS_HOSTS_DEF = {
             "https://invidious.f5.si",
             "https://inv.nadeko.net",
             "https://yewtu.be"};
@@ -342,7 +351,7 @@ public final class Extractors {
 
     /** One Piped host: parse muxed mp4 (video+audio in one file) + best audio. */
     private static VideoInfo pipedResolve(String vid, String host) throws Exception {
-        String body = HttpUtil.getString(host + "/streams/" + vid, UA_DESKTOP);
+        String body = HttpUtil.getString(host + "/streams/" + vid, uaDesktop());
         JSONObject j = new JSONObject(body);
         JSONArray vs = j.optJSONArray("videoStreams");
         String bestUrl = null, bestQ = "";
@@ -391,7 +400,7 @@ public final class Extractors {
 
     /** One Invidious host: formatStreams = muxed (itag 18/22 …). */
     private static VideoInfo invidiousResolve(String vid, String host) throws Exception {
-        String body = HttpUtil.getString(host + "/api/v1/videos/" + vid, UA_DESKTOP);
+        String body = HttpUtil.getString(host + "/api/v1/videos/" + vid, uaDesktop());
         JSONObject j = new JSONObject(body);
         if (j.optJSONArray("formatStreams") == null && j.optJSONArray("adaptiveFormats") == null)
             throw new Exception("يوتيوب: الرد بدون تنسيقات — محجوب");
@@ -435,15 +444,15 @@ public final class Extractors {
         return vi;
     }
 
-    private static VideoInfo youtube(String url, Context ctx) throws Exception {
+    static VideoInfo youtube(String url, Context ctx) throws Exception {
         String vid = LinkDetector.youtubeId(url);
         if (vid == null) throw new Exception("يوتيوب: رابط غير مفهوم");
         List<Backend> chain = new ArrayList<>();
-        for (String h : PIPED_HOSTS) {
+        for (String h : pipedHosts()) {
             final String host = h;
             chain.add(new Backend("piped:" + h, () -> pipedResolve(vid, host)));
         }
-        for (String h : INVIDIOUS_HOSTS) {
+        for (String h : invidiousHosts()) {
             final String host = h;
             chain.add(new Backend("inv:" + h, () -> invidiousResolve(vid, host)));
         }
@@ -451,13 +460,13 @@ public final class Extractors {
     }
 
     /** Muxed renditions best-first — the quality picker feeds on this. */
-    private static List<Variant> youtubeVariants(String url) throws Exception {
+    static List<Variant> youtubeVariants(String url) throws Exception {
         String vid = LinkDetector.youtubeId(url);
         if (vid == null) throw new Exception("يوتيوب: رابط غير مفهوم");
         Exception last = new Exception("بدون مثيل حي");
-        for (String host : ytOrder(PIPED_HOSTS)) {
+        for (String host : ytOrder(pipedHosts())) {
             try {
-                String body = HttpUtil.getString(host + "/streams/" + vid, UA_DESKTOP);
+                String body = HttpUtil.getString(host + "/streams/" + vid, uaDesktop());
                 JSONObject j = new JSONObject(body);
                 JSONArray vs = j.optJSONArray("videoStreams");
                 List<Variant> out = new ArrayList<>();
@@ -498,7 +507,7 @@ public final class Extractors {
                 Map<String, String> h = new HashMap<>();
                 h.put("Accept", "application/json");
                 h.put("Content-Type", "application/json");
-                String body = HttpUtil.postForm(host, UA_DESKTOP, h,
+                String body = HttpUtil.postForm(host, uaDesktop(), h,
                         "{\"url\":" + JSONObject.quote(pageUrl)
                                 + ",\"downloadMode\":\"audio\",\"audioFormat\":\"mp3\""
                                 + ",\"audioBitrate\":\"" + bitrate + "\"}");
@@ -573,12 +582,14 @@ public final class Extractors {
                 if (v == null || isBlank(v.url)) throw new Exception("رابط فاضي");
                 v.backend = b.name;
                 noteSuccess(key);
+                bumpStat(sp, key, STAT_OK);
                 if (sp != null) sp.edit().putString("good_" + key, b.name).apply();
                 return v;
             } catch (Exception e) {
                 String m = e.getMessage() == null ? "?" : e.getMessage();
                 errs.append(b.name).append(':').append(shorten(m)).append(' ');
                 coolIfRateLimited(b.name, m);
+                bumpStat(sp, key, m.contains("403") || m.contains("429") ? STAT_BLK : STAT_FAIL);
                 if (m.contains("403") || m.contains("429")) noteBlock(key);
                 // pacing: tiny pause between backends looks less bot-like to IG
                 try { Thread.sleep(250); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
@@ -597,7 +608,7 @@ public final class Extractors {
 
     // ============================ TikTok ============================
 
-    private static VideoInfo tikTok(String url, Context ctx) throws Exception {
+    static VideoInfo tikTok(String url, Context ctx) throws Exception {
         final String full = normalizeTikTok(url);
         return runChain(ctx, "tiktok",
                 // direct TikTok page (WAF challenge solved natively — yt-dlp method)
@@ -625,7 +636,7 @@ public final class Extractors {
         if (cached != null && System.currentTimeMillis() - (Long) cached[0] < 45_000) {
             return (JSONObject) cached[1];
         }
-        JSONObject d = tikwmDataFrom(url, "https://www.tikwm.com/api/");
+        JSONObject d = tikwmDataFrom(url, tikwmBase());
         TIKWM_CACHE.put(url, new Object[]{System.currentTimeMillis(), d});
         return d;
     }
@@ -666,7 +677,7 @@ public final class Extractors {
                 last = e;
             }
         }
-        if (base.contains("www.")) return tikwmDataFrom(url, "https://api.tikwm.com/api/");
+        if (base.contains("www.")) return tikwmDataFrom(url, tikwmBaseAlt());
         throw last;
     }
 
@@ -732,7 +743,7 @@ public final class Extractors {
     }
 
     private static String cleanTikwmUrl(String u) {
-        return isBlank(u) || !u.startsWith("/") ? u : "https://www.tikwm.com" + u;
+        return isBlank(u) || !u.startsWith("/") ? u : tikwmHost() + u;
     }
 
     /**
@@ -751,7 +762,7 @@ public final class Extractors {
         Exception last = new Exception("-");
         Map<String, String> h = ttBrowserHeaders();
         for (int attempt = 0; attempt < 2; attempt++) {
-            HttpUtil.FetchResult r = getFollowHeaders(url, UA_DESKTOP, h);
+            HttpUtil.FetchResult r = getFollowHeaders(url, uaDesktop(), h);
             String html = r.text();
             JSONObject item = ttItemFromUniversal(html);
             if (item != null) {
@@ -1007,7 +1018,7 @@ public final class Extractors {
     }
 
     /** Multiple H.264 renditions: web bitrateInfo list, tikwm fallback. */
-    private static List<Variant> tikTokVariants(String url) throws Exception {
+    static List<Variant> tikTokVariants(String url) throws Exception {
         List<Variant> out = new ArrayList<>();
         String full = normalizeTikTok(url);
         LinkedHashMap<String, Variant> byHeight = new LinkedHashMap<>();
@@ -1066,7 +1077,7 @@ public final class Extractors {
 
     // ============================ Twitter/X ============================
 
-    private static VideoInfo twitter(String url, Context ctx) throws Exception {
+    static VideoInfo twitter(String url, Context ctx) throws Exception {
         final String id = LinkDetector.twitterStatusId(url);
         if (id == null) throw new Exception("تويتر: لم أجد رقم المنشور في الرابط");
         return runChain(ctx, "twitter",
@@ -1180,13 +1191,13 @@ public final class Extractors {
         String gt = guestToken;
         if (gt != null && System.currentTimeMillis() - guestTokenTs < 20 * 60_000) return gt;
         Map<String, String> h = new HashMap<>();
-        h.put("authorization", X_BEARER);
+        h.put("authorization", xBearer());
         h.put("x-twitter-active-user", "yes");
         h.put("x-twitter-client-language", "en");
         h.put("accept-language", "en");
         String resp;
         try {
-            resp = HttpUtil.postForm("https://api.x.com/1.1/guest/activate.json", UA_DESKTOP, h, "");
+            resp = HttpUtil.postForm("https://api.x.com/1.1/guest/activate.json", uaDesktop(), h, "");
         } catch (Exception e) {
             throw new Exception("تعذر فتح جلسة ضيف");
         }
@@ -1199,7 +1210,7 @@ public final class Extractors {
 
     private static VideoInfo twitterViaGuestGraphql(String id) throws Exception {
         Map<String, String> h = new HashMap<>();
-        h.put("authorization", X_BEARER);
+        h.put("authorization", xBearer());
         h.put("x-twitter-active-user", "yes");
         h.put("x-twitter-client-language", "en");
         h.put("accept-language", "en");
@@ -1240,7 +1251,7 @@ public final class Extractors {
         String body;
         try {
             body = fetchWithHeaders(
-                    "https://api.x.com/graphql/4Siu98E55GquhG52zHdY5w/TweetDetail?" + q, UA_DESKTOP, h);
+                    "https://api.x.com/graphql/4Siu98E55GquhG52zHdY5w/TweetDetail?" + q, uaDesktop(), h);
         } catch (Exception e) {
             String m = e.getMessage() == null ? "" : e.getMessage();
             if (m.contains("401") || m.contains("403")) guestToken = null; // token died — refresh next time
@@ -1411,7 +1422,7 @@ public final class Extractors {
     }
 
     /** Quality list from the syndication JSON (mp4 variants, best first). */
-    private static List<Variant> twitterVariants(String url) throws Exception {
+    static List<Variant> twitterVariants(String url) throws Exception {
         String id = LinkDetector.twitterStatusId(url);
         if (id == null) throw new Exception("تويتر: لم أجد رقم المنشور");
         List<Variant> out = new ArrayList<>();
@@ -1478,7 +1489,7 @@ public final class Extractors {
 
     // ============================ Instagram ============================
 
-    private static VideoInfo instagram(String url, Context ctx) throws Exception {
+    static VideoInfo instagram(String url, Context ctx) throws Exception {
         final String code = resolveIgCode(url);
         if (code == null) throw new Exception("انستجرام: رابط غير مفهوم");
         final String igUrl = "https://www.instagram.com/reel/" + code + "/";
@@ -1486,14 +1497,14 @@ public final class Extractors {
                 // community cobalt instance: clean server IP + fresh session —
                 // the same engine behind most working web downloaders
                 new Backend("cobalt-web", () -> cobaltWeb(igUrl)),
-                new Backend("ig-embed", () -> embedVideo(code, UA_DESKTOP)),
+                new Backend("ig-embed", () -> embedVideo(code, uaDesktop())),
                 new Backend("ig-mobile", () -> igMobile(code, ctx)),
                 new Backend("ig-graphql", () -> igGraphql(code)),
                 new Backend("ig-ylp", () -> igYlp(code)),
                 new Backend("ig-ajax", () -> igAjax(code, ctx)),
                 new Backend("ig-api", () -> igApi(code, ctx)),
                 new Backend("og-fb", () -> {
-                    String html = HttpUtil.getString("https://www.instagram.com/p/" + code + "/", UA_FBHIT);
+                    String html = HttpUtil.getString("https://www.instagram.com/p/" + code + "/", uaFbhit());
                     String u = firstOgVideo(html);
                     if (u == null) throw new Exception(loginWall(html) ? "المنشور محتاج تسجيل دخول" : "مفيش og:video");
                     return new VideoInfo(u, "", "https://www.instagram.com/");
@@ -1505,7 +1516,7 @@ public final class Extractors {
                     return new VideoInfo(u, "", "https://www.instagram.com/");
                 }),
                 new Backend("imginn", () -> {
-                    String html = HttpUtil.getString("https://imginn.com/p/" + code + "/", UA_DESKTOP);
+                    String html = HttpUtil.getString("https://imginn.com/p/" + code + "/", uaDesktop());
                     String u = firstAnyVideoTag(html);
                     if (u == null) throw new Exception("مفيش فيديو في الصفحة");
                     return new VideoInfo(u, "", "https://imginn.com/");
@@ -1557,7 +1568,7 @@ public final class Extractors {
                     Map<String, String> h = new HashMap<>();
                     h.put("Accept", "application/json");
                     h.put("Content-Type", "application/json");
-                    String body = HttpUtil.postForm(host, UA_DESKTOP, h,
+                    String body = HttpUtil.postForm(host, uaDesktop(), h,
                             "{\"url\":" + JSONObject.quote(igUrl)
                                     + ",\"downloadMode\":\"" + mode + "\"}");
                     JSONObject j = new JSONObject(body);
@@ -1787,7 +1798,7 @@ public final class Extractors {
     private static VideoInfo igAjax(String code, Context ctx) throws Exception {
         String[] dev = deviceIdentity(ctx);
         Map<String, String> h = new HashMap<>();
-        h.put("x-ig-app-id", IG_APP_ID);
+        h.put("x-ig-app-id", igAppId());
         h.put("x-requested-with", "XMLHttpRequest");
         h.put("accept", "*/*");
         h.put("x-ig-device-id", dev[1]);
@@ -1798,7 +1809,7 @@ public final class Extractors {
                 "https://www.instagram.com/reel/" + code + "/?__a=1&__d=dis",
                 "https://www.instagram.com/p/" + code + "/?__a=1&__d=dis"}) {
             try {
-                String body = fetchWithHeaders(path, UA_DESKTOP, h);
+                String body = fetchWithHeaders(path, uaDesktop(), h);
                 if (loginWall(body)) { last = new Exception("المنشور محتاج تسجيل دخول"); continue; }
                 JSONObject j = new JSONObject(body);
                 JSONObject sm = j.optJSONObject("graphql") == null ? null
@@ -1837,7 +1848,7 @@ public final class Extractors {
         // cobalt-style: pull the FULL session param bag from a fresh post page
         // — a bare lsd+csrf is not enough anymore, IG fingerprints the rest
         String html = fetchWithHeaders("https://www.instagram.com/p/" + code + "/",
-                UA_DESKTOP, igBrowserHeaders());
+                uaDesktop(), igBrowserHeaders());
         if (loginWall(html)) throw new Exception("المنشور محتاج تسجيل دخول");
         String lsd = regexFirst(html, "\"LSD\",\\[\\],\\{\"token\":\"([^\"]+)\"");
         if (isBlank(lsd)) lsd = randLsd();
@@ -1858,7 +1869,7 @@ public final class Extractors {
         if (isBlank(comet)) comet = "7";
         if (isBlank(rev)) rev = "1019933358";
         if (isBlank(hsi)) hsi = "7436540909012459023";
-        if (isBlank(appId)) appId = IG_APP_ID;
+        if (isBlank(appId)) appId = igAppId();
         if (isBlank(spinR)) spinR = rev;
         if (isBlank(spinB)) spinB = "trunk";
         if (isBlank(spinT)) spinT = String.valueOf(System.currentTimeMillis() / 1000);
@@ -1881,7 +1892,7 @@ public final class Extractors {
                 + "&fb_api_caller_class=RelayModern"
                 + "&fb_api_req_friendly_name=PolarisPostActionLoadPostQueryQuery"
                 + "&variables=" + URLEncoder.encode(vars, "UTF-8")
-                + "&server_timestamps=true&doc_id=" + IG_DOC_ID;
+                + "&server_timestamps=true&doc_id=" + igDocId();
         Map<String, String> h = new HashMap<>();
         h.put("x-ig-app-id", appId);
         h.put("x-fb-lsd", lsd);
@@ -1908,7 +1919,7 @@ public final class Extractors {
         }
         h.put("cookie", HttpUtil.mergeWebViewCookies("https://www.instagram.com/graphql/query",
                 ck.toString()));
-        String body = HttpUtil.postForm("https://www.instagram.com/graphql/query", UA_DESKTOP, h, form);
+        String body = HttpUtil.postForm("https://www.instagram.com/graphql/query", uaDesktop(), h, form);
         JSONObject j;
         try {
             j = new JSONObject(body);
@@ -1990,7 +2001,7 @@ public final class Extractors {
         h.put("x-fb-server-cluster", "True");
         h.put("content-length", "0");
         h.put("accept-language", "en-US");
-        h.put("x-ig-app-id", IG_APP_ID);
+        h.put("x-ig-app-id", igAppId());
         h.put("x-ig-capabilities", "3brTBw==");
         h.put("x-ig-connection-type", "WIFI");
         h.put("x-ig-device-id", dev[1]);
@@ -2013,11 +2024,11 @@ public final class Extractors {
         String mediaId = "";
         try {
             String oe = fetchWithHeaders("https://i.instagram.com/api/v1/oembed/?url="
-                    + URLEncoder.encode("https://www.instagram.com/p/" + code + "/", "UTF-8"), IG_UA, mh);
+                    + URLEncoder.encode("https://www.instagram.com/p/" + code + "/", "UTF-8"), igUa(), mh);
             mediaId = new JSONObject(oe).optString("media_id", "");
         } catch (Exception ignore) {}
         if (isBlank(mediaId)) mediaId = shortcodeToMediaId(code);
-        String body = fetchWithHeaders("https://i.instagram.com/api/v1/media/" + mediaId + "/info/", IG_UA, mh);
+        String body = fetchWithHeaders("https://i.instagram.com/api/v1/media/" + mediaId + "/info/", igUa(), mh);
         JSONObject o;
         try { o = new JSONObject(body); } catch (Exception e) { throw new Exception("رد غير متوقع"); }
         JSONArray items = o.optJSONArray("items");
@@ -2037,7 +2048,7 @@ public final class Extractors {
      * www.instagram.com/api/graphql with a homepage LSD token.
      */
     private static VideoInfo igYlp(String code) throws Exception {
-        HttpUtil.FetchResultEx home = HttpUtil.getWithCookies("https://www.instagram.com/", UA_DESKTOP);
+        HttpUtil.FetchResultEx home = HttpUtil.getWithCookies("https://www.instagram.com/", uaDesktop());
         String html = home.text();
         String lsd = regexFirst(html, "\"LSD\",\\[\\],\\{\"token\":\"([^\"]+)\"");
         if (isBlank(lsd)) lsd = regexFirst(html, "\"__eqmc\".{0,300}?\"l\":\"([^\"]+)\"");
@@ -2052,7 +2063,7 @@ public final class Extractors {
                 + "&variables=" + URLEncoder.encode(vars, "UTF-8")
                 + "&doc_id=27130156389949648";
         Map<String, String> h = new HashMap<>();
-        h.put("x-ig-app-id", IG_APP_ID);
+        h.put("x-ig-app-id", igAppId());
         h.put("x-asbd-id", "359341");
         h.put("x-ig-www-claim", "0");
         h.put("x-fb-lsd", lsd);
@@ -2062,7 +2073,7 @@ public final class Extractors {
         if (!isBlank(csrf)) h.put("x-csrftoken", csrf);
         String ylpCk = HttpUtil.mergeWebViewCookies("https://www.instagram.com/", home.cookies);
         if (!isBlank(ylpCk)) h.put("cookie", ylpCk);
-        String body = HttpUtil.postForm("https://www.instagram.com/api/graphql", UA_DESKTOP, h, form);
+        String body = HttpUtil.postForm("https://www.instagram.com/api/graphql", uaDesktop(), h, form);
         if (body.contains("Please wait a few minutes")) throw new Exception("rate-limit مؤقت");
         JSONObject j;
         try { j = new JSONObject(body); } catch (Exception e) { throw new Exception("رد غير متوقع"); }
@@ -2156,11 +2167,11 @@ public final class Extractors {
         String mediaId = "";
         try {
             String oe = fetchWithHeaders("https://i.instagram.com/api/v1/oembed/?url="
-                    + URLEncoder.encode("https://www.instagram.com/p/" + code + "/", "UTF-8"), IG_UA, mh);
+                    + URLEncoder.encode("https://www.instagram.com/p/" + code + "/", "UTF-8"), igUa(), mh);
             mediaId = new JSONObject(oe).optString("media_id", "");
         } catch (Exception ignore) {}
         if (isBlank(mediaId)) mediaId = shortcodeToMediaId(code);
-        HttpURLConnection c = HttpUtil.open("https://i.instagram.com/api/v1/media/" + mediaId + "/info/", IG_UA, 15000);
+        HttpURLConnection c = HttpUtil.open("https://i.instagram.com/api/v1/media/" + mediaId + "/info/", igUa(), 15000);
         for (Map.Entry<String, String> e : mh.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
         int http;
         try { http = c.getResponseCode(); }
@@ -2201,7 +2212,7 @@ public final class Extractors {
     }
 
     /** Quality list from the mobile API video_versions (bitrate-ordered). */
-    private static List<Variant> instagramVariants(String url, Context ctx) throws Exception {
+    static List<Variant> instagramVariants(String url, Context ctx) throws Exception {
         String code = resolveIgCode(url);
         if (code == null) throw new Exception("انستجرام: رابط غير مفهوم");
         JSONObject item = igItem(code, ctx);
@@ -2325,6 +2336,57 @@ public final class Extractors {
     /** 403/429 storm → the platform goes quiet: relay-first + slower pace. */
     private static final Map<String, Long> QUIET_UNTIL = new HashMap<>();
     private static final Map<String, Integer> BLOCK_STREAK = new HashMap<>();
+
+    // ---- v6.5 chain health stats (#3): ok/fail/block counters persisted in
+    //      prefs so the settings card shows each chain's real success rate.
+    private static final int STAT_OK = 0, STAT_FAIL = 1, STAT_BLK = 2;
+    private static final Map<String, int[]> STATS = new HashMap<>();
+
+    private static void bumpStat(SharedPreferences sp, String key, int slot) {
+        synchronized (STATS) {
+            int[] s = STATS.get(key);
+            if (s == null) { s = new int[3]; STATS.put(key, s); }
+            s[slot]++;
+            if (sp != null) {
+                try {
+                    JSONObject o = new JSONObject();
+                    for (Map.Entry<String, int[]> e : STATS.entrySet()) {
+                        o.put(e.getKey() + "_ok", e.getValue()[0]);
+                        o.put(e.getKey() + "_fail", e.getValue()[1]);
+                        o.put(e.getKey() + "_blk", e.getValue()[2]);
+                    }
+                    sp.edit().putString("engstats", o.toString()).apply();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    /** "تيكتوك ٩٢٪ · انستا ٨٥٪ …" for the engine-health card (this session). */
+    public static String statsLine() {
+        StringBuilder b = new StringBuilder();
+        synchronized (STATS) {
+            for (Map.Entry<String, int[]> e : STATS.entrySet()) {
+                int[] s = e.getValue();
+                int total = s[0] + s[1];
+                if (total == 0) continue;
+                if (b.length() > 0) b.append(" · ");
+                b.append(prettyKey(e.getKey())).append(' ')
+                 .append(Math.round(100.0 * s[0] / total)).append('٪');
+            }
+        }
+        return b.length() == 0 ? null : b.toString();
+    }
+
+    private static String prettyKey(String k) {
+        if (k.equals("tiktok")) return "تيك توك";
+        if (k.equals("twitter")) return "إكس";
+        if (k.equals("instagram")) return "انستجرام";
+        if (k.equals("facebook")) return "فيسبوك";
+        if (k.equals("youtube")) return "يوتيوب";
+        if (k.equals("vimeo")) return "فيميو";
+        if (k.equals("pinterest")) return "بينترست";
+        return k;
+    }
 
     private static boolean quietMode(String chainKey) {
         Long until = QUIET_UNTIL.get(chainKey);
@@ -2461,16 +2523,16 @@ public final class Extractors {
      * playable_url blocks and og:video metas. UA rotation + matching Referer
      * keep the scrape off the bot lists; short fb.watch links resolve first.
      */
-    private static VideoInfo facebook(String url, Context ctx) throws Exception {
+    static VideoInfo facebook(String url, Context ctx) throws Exception {
         final String target = normalizeFacebook(url);
         return runChain(ctx, "facebook",
                 new Backend("fb-mbasic", () ->
                         fbFromHtml(fetchWithHeaders(target, HttpUtil.rotateUa("facebook"),
                                 singleHeader("referer", "https://www.facebook.com/")), target)),
                 new Backend("fb-crawler", () ->
-                        fbFromHtml(HttpUtil.getString(target, UA_FBHIT), target)),
+                        fbFromHtml(HttpUtil.getString(target, uaFbhit()), target)),
                 new Backend("fb-relay", () -> {
-                    HttpUtil.FetchResult r = HttpUtil.getRelayed(target, UA_FBHIT, null,
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(target, uaFbhit(), null,
                             quietMode("facebook"));
                     return fbFromHtml(r.text(), r.finalUrl);
                 }));
@@ -2544,7 +2606,7 @@ public final class Extractors {
      * renditions with no auth, keyed by the numeric id in the URL. Titles come
      * from the public oEmbed endpoint.
      */
-    private static VideoInfo vimeo(String url, Context ctx) throws Exception {
+    static VideoInfo vimeo(String url, Context ctx) throws Exception {
         final String full = url.startsWith("http") ? url : "https://" + url;
         return runChain(ctx, "vimeo",
                 new Backend("vm-config", () -> vimeoViaConfig(full, false)),
@@ -2604,14 +2666,14 @@ public final class Extractors {
      * Pinterest video pins: pin.it short links resolve, then the pin page
      * carries the V_720P/V_480P progressive list (plus og:video fallbacks).
      */
-    private static VideoInfo pinterest(String url, Context ctx) throws Exception {
+    static VideoInfo pinterest(String url, Context ctx) throws Exception {
         final String target = normalizePinterest(url);
         return runChain(ctx, "pinterest",
                 new Backend("pin-html", () ->
                         pinFromHtml(fetchWithHeaders(target, HttpUtil.rotateUa("pinterest"),
                                 singleHeader("referer", "https://www.pinterest.com/")), target)),
                 new Backend("pin-relay", () -> {
-                    HttpUtil.FetchResult r = HttpUtil.getRelayed(target, UA_FBHIT, null,
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(target, uaFbhit(), null,
                             quietMode("pinterest"));
                     return pinFromHtml(r.text(), r.finalUrl);
                 }));
@@ -2649,7 +2711,7 @@ public final class Extractors {
      * (the platform splits audio into HLS — the file is video-only; the title
      * carries a note so the user knows before sharing).
      */
-    private static VideoInfo reddit(String url, Context ctx) throws Exception {
+    static VideoInfo reddit(String url, Context ctx) throws Exception {
         final String full = url.startsWith("http") ? url : "https://" + url;
         return runChain(ctx, "reddit",
                 new Backend("rd-json", () -> redditViaJson(full, false)),
@@ -2740,14 +2802,14 @@ public final class Extractors {
      * video_url entries on likee.video CDN — best-effort scrape with UA
      * rotation and the relay layer as backup.
      */
-    private static VideoInfo likee(String url, Context ctx) throws Exception {
+    static VideoInfo likee(String url, Context ctx) throws Exception {
         final String full = normalizeLikee(url);
         return runChain(ctx, "likee",
                 new Backend("lk-html", () ->
                         likeeFromHtml(fetchWithHeaders(full, HttpUtil.rotateUa("likee"),
                                 singleHeader("referer", "https://likee.video/")), full)),
                 new Backend("lk-relay", () -> {
-                    HttpUtil.FetchResult r = HttpUtil.getRelayed(full, UA_FBHIT, null,
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(full, uaFbhit(), null,
                             quietMode("likee"));
                     return likeeFromHtml(r.text(), r.finalUrl);
                 }));
@@ -2788,7 +2850,7 @@ public final class Extractors {
      * Streamable public videos: api.streamable.com/videos/{id} returns a clean
      * JSON with every MP4 rendition (no auth). Best rendition = tallest MP4.
      */
-    private static VideoInfo streamable(String url, Context ctx) throws Exception {
+    static VideoInfo streamable(String url, Context ctx) throws Exception {
         Matcher m = java.util.regex.Pattern.compile(
                 "streamable\\.com/([A-Za-z0-9]+)").matcher(url);
         if (!m.find()) throw new Exception("مش لاقي معرف الفيديو في رابط ستريمابل");
@@ -2831,14 +2893,14 @@ public final class Extractors {
      * MP4s, audio posts embed MP3/M4A files, and videos often live inside an
      * iframe (tumblr.com/video/{blog}/{id}) that gets fetched as a backup.
      */
-    private static VideoInfo tumblr(String url, Context ctx) throws Exception {
+    static VideoInfo tumblr(String url, Context ctx) throws Exception {
         final String full = url.startsWith("http") ? url : "https://" + url;
         return runChain(ctx, "tumblr",
                 new Backend("tb-html", () -> tumblrFromHtml(fetchWithHeaders(full,
                         HttpUtil.rotateUa("tumblr"),
                         singleHeader("referer", "https://www.tumblr.com/")), full)),
                 new Backend("tb-relay", () -> {
-                    HttpUtil.FetchResult r = HttpUtil.getRelayed(full, UA_FBHIT, null,
+                    HttpUtil.FetchResult r = HttpUtil.getRelayed(full, uaFbhit(), null,
                             quietMode("tumblr"));
                     return tumblrFromHtml(r.text(), r.finalUrl);
                 }));
