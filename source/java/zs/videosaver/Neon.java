@@ -107,8 +107,22 @@ public final class Neon {
         a.overridePendingTransition(R.anim.ny_in, R.anim.ny_out);
     }
 
-    /** Back navigation with the neon transition. */
+    /**
+     * Back navigation with the neon transition.
+     * v6.3 fix: switchTab() closes the screen it came from, so a bare finish()
+     * on a tab screen (browser / library / studio) meant "quit the app".
+     * Tab screens now return home instead; Main and the player keep plain
+     * finish (player sits above the library which is still alive below it).
+     */
     public static void back(Activity a) {
+        if (!(a instanceof MainActivity) && !(a instanceof PlayerActivity)) {
+            Intent i = new Intent(a, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            a.startActivity(i);
+            a.finish();
+            a.overridePendingTransition(R.anim.ny_in, R.anim.ny_out);
+            return;
+        }
         a.finish();
         a.overridePendingTransition(R.anim.ny_in, R.anim.ny_out);
     }
@@ -275,8 +289,16 @@ public final class Neon {
      * the center paste core (index 3).
      */
     public static void dock(final Activity a, int active, Runnable coreAction) {
-        final View root = a.findViewById(R.id.dockRoot);
+        final ViewGroup root = a.findViewById(R.id.dockRoot);
         if (root == null) return;
+        // v6.3: the center core overhangs the dock's top edge (-margin) —
+        // without disabling clipping it was drawn cut off on every screen
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
+        if (root.getParent() instanceof ViewGroup) {
+            ((ViewGroup) root.getParent()).setClipChildren(false);
+            ((ViewGroup) root.getParent()).setClipToPadding(false);
+        }
         int[] ids = {R.id.btnLibrary, R.id.btnStatus, R.id.btnBrowser, R.id.btnDockCore,
                 R.id.btnSettings, R.id.btnDesigner};
         Class<?>[] targets = {LibraryActivity.class, StatusStudioActivity.class,
