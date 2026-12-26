@@ -56,12 +56,17 @@ public class MainActivity extends Activity {
             String uri = i.getStringExtra(DownloadService.EXTRA_URI);
             String plat = i.getStringExtra(DownloadService.EXTRA_PLAT);
             String src = i.getStringExtra(DownloadService.EXTRA_SRC_URL);
+            String ph = i.getStringExtra(DownloadService.EXTRA_PHASH);
+            String dupName = i.getStringExtra(DownloadService.EXTRA_DUPNAME);
             if ("done".equals(st)) {
                 tvStatus.setText(getString(R.string.b_main_state_done, msg));
                 tvStatus.setTextColor(0xFF34D399);
                 dlBar.setVisibility(View.GONE);
                 etaView.setVisibility(View.GONE);
-                addHistory(msg, uri, plat, src);
+                addHistory(msg, uri, plat, src, ph);
+                if (dupName != null) {
+                    toast(getString(R.string.c_dls_dedup_warn, dupName));
+                }
                 refreshStats();
             } else if ("fail".equals(st)) {
                 tvStatus.setText(getString(R.string.b_main_state_fail, msg));
@@ -368,7 +373,7 @@ public class MainActivity extends Activity {
         return "•";
     }
 
-    private void addHistory(String msg, String uri, String plat, String srcUrl) {
+    private void addHistory(String msg, String uri, String plat, String srcUrl, String phash) {
         try {
             org.json.JSONArray old = new org.json.JSONArray(sp.getString("history", "[]"));
             int max = sp.getInt("hist_max", 1) == 0 ? 10 : sp.getInt("hist_max", 1) == 1 ? 25 : 50;
@@ -378,6 +383,7 @@ public class MainActivity extends Activity {
             e.put("uri", uri == null ? "" : uri);
             e.put("plat", plat == null ? "" : plat);
             e.put("url", srcUrl == null ? "" : srcUrl); // v3.5: re-download needs the source
+            if (phash != null && phash.length() > 0) e.put("ph", phash); // v6.5 dedup fingerprint
             e.put("ts", System.currentTimeMillis());
             out.put(e);
             for (int i = 0; i < old.length() && i < max - 1; i++) {
@@ -911,7 +917,8 @@ public class MainActivity extends Activity {
             if (LinkDetector.detect(u) == LinkDetector.Platform.UNKNOWN) { unsupported++; continue; }
             if (!u.equals(raw)) etLink.setText(u);
             Intent i = new Intent(this, DownloadService.class)
-                    .putExtra(DownloadService.EXTRA_URL, u);
+                    .putExtra(DownloadService.EXTRA_URL, u)
+                    .putExtra(DownloadService.EXTRA_PRIO, 1);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
             else startService(i);
             started++;
@@ -945,7 +952,8 @@ public class MainActivity extends Activity {
         tvStatus.setText(getString(R.string.b_main_audio_extracting, LinkDetector.platformName(p)));
         Intent i = new Intent(this, DownloadService.class)
                 .putExtra(DownloadService.EXTRA_URL, url)
-                .putExtra(DownloadService.EXTRA_AUDIO, 1);
+                .putExtra(DownloadService.EXTRA_AUDIO, 1)
+                .putExtra(DownloadService.EXTRA_PRIO, 1);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
         etLink.setText("");
