@@ -160,48 +160,104 @@ public class BrowserActivity extends Activity {
         wv.saveState(outState);
     }
 
-    /** Aurora start page: the six platforms as one-tap tiles. */
+    /**
+     * v6.4 Aurora start page — unified search hub: one box + six platform
+     * chips; the query opens that platform's search right here in the app,
+     * where the download chip lights up automatically. Day/night palettes
+     * follow Night.isDay, so the start page matches the rest of the app.
+     */
     private void loadStartPage() {
-        StringBuilder tiles = new StringBuilder();
+        boolean day = Night.isDay(this);
+        // emoji, tile label, home url, search url template
         String[][] platforms = {
-                {"🎵", getString(R.string.b_brw_tile_tiktok), "https://www.tiktok.com/"},
-                {"🐦", getString(R.string.b_brw_tile_twitter), "https://x.com/"},
-                {"📸", getString(R.string.b_brw_tile_instagram), "https://www.instagram.com/"},
-                {"📘", getString(R.string.b_brw_tile_facebook), "https://www.facebook.com/"},
-                {"🎬", getString(R.string.b_brw_tile_vimeo), "https://vimeo.com/"},
-                {"📌", getString(R.string.b_brw_tile_pinterest), "https://www.pinterest.com/"}
+                {"🎵", getString(R.string.b_brw_tile_tiktok), "https://www.tiktok.com/",
+                        "https://www.tiktok.com/search?q="},
+                {"🐦", getString(R.string.b_brw_tile_twitter), "https://x.com/",
+                        "https://x.com/search?q="},
+                {"📸", getString(R.string.b_brw_tile_instagram), "https://www.instagram.com/",
+                        "https://duckduckgo.com/?q=site%3Ainstagram.com+"},
+                {"📘", getString(R.string.b_brw_tile_facebook), "https://www.facebook.com/",
+                        "https://www.facebook.com/search/top?init=ech&q="},
+                {"🎬", getString(R.string.b_brw_tile_vimeo), "https://vimeo.com/",
+                        "https://vimeo.com/search?q="},
+                {"📌", getString(R.string.b_brw_tile_pinterest), "https://www.pinterest.com/",
+                        "https://ar.pinterest.com/search/pins/?q="}
         };
+        StringBuilder tiles = new StringBuilder();
+        StringBuilder chips = new StringBuilder();
         for (String[] p : platforms) {
             tiles.append("<a class=\"tile\" href=\"").append(p[2]).append("\">")
                     .append("<span class=\"em\">").append(p[0]).append("</span>")
                     .append("<span class=\"nm\">").append(p[1]).append("</span></a>");
+            chips.append("<button class=\"chip\" data-u=\"")
+                    .append(p[3]).append("\">")
+                    .append(p[0]).append(" ").append(p[1]).append("</button>");
+        }
+        // palette: the same aurora, daylight vs midnight
+        String bg, body, sub, tileBg, tileBd, nm, hint, inputBg, inputBd, ink;
+        if (day) {
+            bg = "radial-gradient(900px 500px at 80% -10%,#DDE7FA 0%,#EFF3FA 55%)";
+            sub = "#5D6E8A"; tileBg = "#FFFFFF"; tileBd = "#D5DEEC";
+            nm = "#24314E"; hint = "#8794AB"; inputBg = "#FFFFFF"; inputBd = "#B9C6DE";
+            ink = "#16213B";
+        } else {
+            bg = "radial-gradient(900px 500px at 80% -10%,#1d2a52 0%,#0B1120 55%)";
+            sub = "#8fa3bf"; tileBg = "rgba(19,26,46,.85)"; tileBd = "#2A3A5C";
+            nm = "#eef2ff"; hint = "#5A6B85"; inputBg = "#131A2E"; inputBd = "#2A3A5C";
+            ink = "#eef2ff";
         }
         String html = "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
                 + "<style>"
                 + "*{box-sizing:border-box;margin:0;padding:0}"
-                + "body{background:radial-gradient(900px 500px at 80% -10%,#1d2a52 0%,#0B1120 55%);"
-                + "min-height:100vh;color:#eef2ff;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;"
-                + "display:flex;flex-direction:column;align-items:center;padding:48px 18px}"
-                + ".logo{width:72px;height:72px;border-radius:20px;"
+                + "body{background:" + bg + ";min-height:100vh;color:" + ink
+                + ";font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;"
+                + "display:flex;flex-direction:column;align-items:center;padding:40px 16px}"
+                + ".logo{width:64px;height:64px;border-radius:18px;"
                 + "background:linear-gradient(135deg,#2563eb,#8b5cf6);display:flex;align-items:center;"
-                + "justify-content:center;font-size:36px;font-weight:800}"
-                + "h1{font-size:26px;margin-top:16px}"
-                + ".sub{color:#8fa3bf;font-size:14px;margin-top:6px;text-align:center;line-height:1.7}"
-                + ".grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:28px;width:100%;max-width:420px}"
-                + ".tile{background:rgba(19,26,46,.85);border:1px solid #2A3A5C;border-radius:18px;"
+                + "justify-content:center;font-size:32px;font-weight:800;color:#fff}"
+                + "h1{font-size:24px;margin-top:14px;color:" + nm + "}"
+                + ".sub{color:" + sub + ";font-size:13px;margin-top:6px;text-align:center;line-height:1.7}"
+                + ".srch{display:flex;margin-top:24px;width:100%;max-width:460px}"
+                + "#q{flex:1;width:100%;background:" + inputBg + ";border:1.5px solid " + inputBd
+                + ";border-radius:14px;padding:12px 16px;font-size:15px;color:" + ink
+                + ";outline:none;font-family:inherit}"
+                + "#q:focus{border-color:#2563eb}"
+                + ".chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;"
+                + "justify-content:center;width:100%;max-width:460px}"
+                + ".chip{background:" + tileBg + ";border:1px solid " + tileBd
+                + ";border-radius:999px;padding:8px 14px;font-size:12.5px;color:" + nm
+                + ";font-family:inherit;cursor:pointer}"
+                + ".chip:active{border-color:#2563eb}"
+                + ".schint{color:" + hint + ";font-size:11.5px;margin-top:10px;text-align:center;line-height:1.7}"
+                + ".grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:26px;width:100%;max-width:460px}"
+                + ".tile{background:" + tileBg + ";border:1px solid " + tileBd + ";border-radius:18px;"
                 + "padding:18px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;"
-                + "text-decoration:none;color:#eef2ff;transition:border-color .2s}"
+                + "text-decoration:none;transition:border-color .2s}"
                 + ".tile:active{border-color:#2563eb}"
-                + ".em{font-size:26px}.nm{font-size:14px;color:#c9d6ec}"
-                + ".hint{margin-top:30px;color:#5A6B85;font-size:12px;text-align:center;line-height:1.8;max-width:420px}"
+                + ".em{font-size:26px}.nm{font-size:14px;color:" + sub + "}"
+                + ".hint{margin-top:28px;color:" + hint + ";font-size:12px;text-align:center;line-height:1.8;max-width:460px}"
                 + "</style></head><body>"
                 + "<div class=\"logo\">B</div>"
-                + "<h1>" + getString(R.string.b_brw_start_title) + "</h1>"
+                + "<h1>" + getString(R.string.b_brw_search_title) + "</h1>"
                 + "<div class=\"sub\">" + getString(R.string.b_brw_start_sub) + "</div>"
+                + "<div class=\"srch\"><input id=\"q\" type=\"search\" autocomplete=\"off\" placeholder=\""
+                + getString(R.string.b_brw_search_ph) + "\"></div>"
+                + "<div class=\"chips\">" + chips + "</div>"
+                + "<div class=\"schint\">" + getString(R.string.b_brw_search_hint) + "</div>"
                 + "<div class=\"grid\">" + tiles + "</div>"
                 + "<div class=\"hint\">" + getString(R.string.b_brw_start_hint) + "</div>"
-                + "</body></html>";
+                + "<script>"
+                + "function run(){var q=document.getElementById('q').value.trim();if(!q)return;"
+                + "if(/^https?:\\\\/\\\\/i.test(q)){location.href=q;return;}"
+                + "if(/\\\\.[a-z]{2,}/i.test(q)&&!q.includes(' ')){location.href='https://'+q;return;}"
+                + "location.href='https://duckduckgo.com/?q='+encodeURIComponent(q);}"
+                + "document.getElementById('q').addEventListener('keydown',function(e){"
+                + "if(e.key==='Enter'){e.preventDefault();run();}});"
+                + "document.querySelectorAll('.chip').forEach(function(c){c.addEventListener("
+                + "'click',function(){var q=document.getElementById('q').value.trim();"
+                + "if(!q)return;location.href=c.dataset.u+encodeURIComponent(q);});});"
+                + "</script></body></html>";
         wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
 
