@@ -227,6 +227,7 @@ public class LibraryActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
+        Night.apply(this); // v6.4: day/night transform now reaches the library
         Neon.dock(this, 0, () -> {
             Intent i = new Intent(this, MainActivity.class)
                     .putExtra("ny_go", "1")
@@ -402,6 +403,7 @@ public class LibraryActivity extends Activity {
             int limit = Math.min(shown.size(), 90);
             for (int i = 0; i < limit; i++) grid.addView(gridCell(shown.get(i)));
         }
+            Night.apply(this); // v6.4: re-ink rows built after the boot pass
     }
 
     /** v6.2 grid tile: cropped thumbnail + one-line name + selection ring. */
