@@ -137,4 +137,21 @@
     <string name="b_lay_go_btn">Go ↵</string>
     <string name="b_lay_open_external">Open externally 🔗</string>
 
+    <string name="b_lib_search_ph">Search your library… (Arabic or English)</string>
+    <string name="c_dls_dedup_warn">This clip is already in your library: %1$s</string>
+    <string name="c_dls_dedup_skip">Duplicate — save skipped: %1$s</string>
+    <string name="c_set_rules_title">OTA smart rules engine</string>
+    <string name="c_set_rules_hint">Platform rules (mirrors, tokens, endpoints) stream from the cloud and apply instantly — a broken platform is fixed without an app update</string>
+    <string name="c_set_rules_btn">Update rules now</string>
+    <string name="c_set_rules_status">Rules: v%1$d (%2$s) · %3$s</string>
+    <string name="c_set_rules_stats">Chain health (session): %1$s</string>
+    <string name="c_set_dedup_label">Visual duplicate guard</string>
+    <string name="c_set_dedup_hint">Every download\'s first-frame fingerprint is checked against the library — the same clip is caught no matter the quality</string>
+    <string name="c_set_dedup_warn">Warn only</string>
+    <string name="c_set_dedup_skip">Auto-skip</string>
+    <string name="c_set_dedup_off">Off</string>
+    <string name="c_set_prio_label">Priority for new downloads</string>
+    <string name="c_set_prio_hint">A fresh paste from the bubble or the core jumps ahead of the queue</string>
+    <string name="c_set_prio_on">Priority</string>
+    <string name="c_set_prio_off">In order</string>
 </resources>
