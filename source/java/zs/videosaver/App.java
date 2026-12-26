@@ -23,6 +23,13 @@ public class App extends android.app.Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        // v6.5: load bundled platform rules + any cached live copy, and check
+        // GitHub for a newer rules.json at most every 6 hours — platform
+        // breakage is repaired by rules, not APK updates
+        try {
+            RuleBook.init(this);
+            RuleBook.autoCheck(this);
+        } catch (Throwable ignored) {}
         final Thread.UncaughtExceptionHandler prev =
                 Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
