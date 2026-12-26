@@ -299,6 +299,7 @@ public class MainActivity extends Activity {
         applyTheme();
         refreshStats();
         refreshTicker();
+        Night.apply(this); // v6.4: everything dynamic re-inked in day mode
     }
 
     /** v5.1: the HUD status ticker — marquee line under the identity bar. */
@@ -785,6 +786,7 @@ public class MainActivity extends Activity {
             llHistory.setVisibility(View.VISIBLE);
             Neon.stagger(llHistory);
         } catch (Exception ignored) {}
+        Night.apply(this); // v6.4: re-ink rows built after the boot pass
     }
 
     private String guessMime(String s) {
