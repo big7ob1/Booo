@@ -590,7 +590,8 @@ public class OverlayService extends Service {
         }
         Intent i = new Intent(this, DownloadService.class)
                 .putExtra(DownloadService.EXTRA_URL, LinkDetector.cleanUrl(url))
-                .putExtra(DownloadService.EXTRA_AUDIO, 1);
+                .putExtra(DownloadService.EXTRA_AUDIO, 1)
+                .putExtra(DownloadService.EXTRA_PRIO, 1);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
         Toast.makeText(this, getString(R.string.c_ovl_audio_start), Toast.LENGTH_SHORT).show();
@@ -600,7 +601,9 @@ public class OverlayService extends Service {
     }
 
     private void startDownload(String url) {
-        Intent i = new Intent(this, DownloadService.class).putExtra(DownloadService.EXTRA_URL, url);
+        Intent i = new Intent(this, DownloadService.class)
+                .putExtra(DownloadService.EXTRA_URL, url)
+                .putExtra(DownloadService.EXTRA_PRIO, 1);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
         Toast.makeText(this, getString(R.string.c_ovl_dl_started), Toast.LENGTH_SHORT).show();
@@ -610,7 +613,8 @@ public class OverlayService extends Service {
         Intent i = new Intent(this, DownloadService.class)
                 .putExtra(DownloadService.EXTRA_URL, currentProbeUrl)
                 .putExtra(DownloadService.EXTRA_DIRECT, selectedUrl)
-                .putExtra(DownloadService.EXTRA_REF, selectedRef);
+                .putExtra(DownloadService.EXTRA_REF, selectedRef)
+                .putExtra(DownloadService.EXTRA_PRIO, 1);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
         Toast.makeText(this, getString(R.string.c_ovl_dl_direct), Toast.LENGTH_SHORT).show();
