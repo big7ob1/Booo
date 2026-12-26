@@ -351,6 +351,8 @@ public class SettingsActivity extends Activity {
                         getString(R.string.c_set_mode_day)},
                 "thememode", new int[]{0, 1, 2}, () -> {
                     Toast.makeText(this, getString(R.string.c_set_applied), Toast.LENGTH_SHORT).show();
+                    // v6.4 fix: the mode was saved but never re-applied — flip NOW
+                    recreate();
                 });
         // v5.0: in-app language — Arabic values are the default, English in values-en
         LinearLayout cLang = card(cardColor(), 14);
@@ -1212,7 +1214,15 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
-        sb.append("v6.3 — تجربة القائمة والهوية: صفحة المصمم بقى بروفايل كامل ")
+        sb.append("v6.4 — الوضع النهاري اشتغل بالشكل الصحيح: التبديل بين الليلي ")
+                .append("والنهاري بقى تحول حقيقي في كل الشاشات — خلفيات فاتحة، نصوص ")
+                .append("بالحبر الغامق، شريط سفلي نهاري، وأيقونات بلون داكن، مع إبقاء ")
+                .append("مشغل الفيديو سينمائي غامق. البحث الموحّد وصل للمتصفح: مربح ")
+                .append("واحد واختيار المنصة ونتيجة البحث بتفتح داخل التطبيق وزر التحميل ")
+                .append("بيولّع تلقائيًا. تصلات خفية: كروت الإعدادات كانت مفصولة عن ")
+                .append("مبدّل الوضع، وملفاتي والحالات كانوا بره نظام الوضع نهائيًا، ")
+                .append("وتبديل الوضع كان بيحفظ بس من غير ما يتطبق فورًا. \n\n");
+                sb.append("v6.3 — تجربة القائمة والهوية: صفحة المصمم بقى بروفايل كامل ")
                 .append("بحسابات تيكتوك @drbirlen وانستجرام @drbe_rlin بتفتح تطبيقهم ")
                 .append("على طول مع الاتصال والواتساب، زر الرجوع من المتصفح وملفاتي ")
                 .append("والحالات بقى بيرجع للرئيسية بدل ما يخرج من التطبيق، والقائمة ")
@@ -1538,8 +1548,9 @@ public class SettingsActivity extends Activity {
     }
 
     private int cardColor() {
-        boolean dark = getSp().getInt("dark", 0) == 1;
-        return dark ? 0xFF232936 : 0xFF1B2233;
+        // v6.4 fix: read the real day/night mode — the legacy "dark" key was
+        // disconnected from the mode switch, so cards never followed it
+        return Night.cardBg(this);
     }
 
     private int dp(int v) {
