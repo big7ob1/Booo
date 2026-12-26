@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v6.2 day variant of bg_deep_v4: the same aurora geometry, lifted to a
-     lighter glass so white text still reads — never a bright theme. -->
+<!-- v6.4 REAL day aurora: paper base with a soft lavender dawn glow up top
+     and a faint cyan horizon at the bottom — unmistakably light, still Boooo. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape android:shape="rectangle"><solid android:color="#FF0B1120"/></shape></item>
+    <item><shape android:shape="rectangle"><solid android:color="#FFEFF3FA"/></shape></item>
     <item><shape android:shape="rectangle">
-        <gradient android:angle="270" android:startColor="#FF2A3A62" android:endColor="#000B1120"/>
+        <gradient android:angle="270" android:startColor="#40C7D7FE" android:endColor="#00EFF3FA"/>
+    </shape></item>
+    <item><shape android:shape="rectangle">
+        <gradient android:angle="0" android:startColor="#229BE8FF" android:centerColor="#00EFF3FA" android:endColor="#00EFF3FA"/>
     </shape></item>
 </layer-list>
