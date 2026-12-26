@@ -5,7 +5,12 @@ cd /home/z/my-project
 ROOT=/home/z/my-project/android-tools
 BT=$ROOT/bt35_tmp/android-15
 PLAT=$ROOT/platforms/android.jar
+# v6.3: the bundled JDK lost its server JVM after a sandbox recycle —
+# prefer the system JDK 21 when the bundled one cannot run javac
 JDK=$ROOT/jdk/bin
+if [ ! -f "$ROOT/jdk/lib/server/libjvm.so" ]; then
+    JDK=/usr/lib/jvm/java-21-openjdk-amd64/bin
+fi
 PROJ=/home/z/my-project/apps/VideoSaver
 OUT=$PROJ/build
 KS=/home/z/my-project/scripts/keystore.jks
@@ -22,7 +27,7 @@ echo "== aapt2 link =="
   --manifest "$PROJ/AndroidManifest.xml" \
   --java "$OUT/gen" \
   --min-sdk-version 24 --target-sdk-version 34 \
-  --version-code 30 --version-name 6.2 \
+  --version-code 31 --version-name 6.3 \
   "$OUT/res.zip"
 
 echo "== javac =="
