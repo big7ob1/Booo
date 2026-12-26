@@ -235,6 +235,7 @@ public class StatusStudioActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
+        Night.apply(this); // v6.4: day/night transform now reaches the studio
         Neon.dock(this, 1, () -> {
             Intent i = new Intent(this, MainActivity.class)
                     .putExtra("ny_go", "1")
@@ -461,6 +462,7 @@ public class StatusStudioActivity extends Activity {
         int limit = Math.min(shown.size(), 60);
         for (int i = 0; i < limit; i++) grid.addView(cellFor(i));
         if (shown.size() > 60) addMore();
+            Night.apply(this); // v6.4: re-ink rows built after the boot pass
     }
 
     /** "Load more" tile — big grids render in 60-item pages. */
