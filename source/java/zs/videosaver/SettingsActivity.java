@@ -427,6 +427,59 @@ public class SettingsActivity extends Activity {
                 String.valueOf(HttpUtil.coolingRelays()), String.valueOf(HttpUtil.uaPoolSize()), st)));
         gEngine.content.addView(cHp);
         gEngine.hay += " حالة نظام صحة تبريد هويات";
+
+        // v6.5 #1: OTA rules engine — live platform knobs from the cloud
+        LinearLayout cRules = card(cardColor(), 14);
+        cRules.addView(title(getString(R.string.c_set_rules_title), 14, true));
+        cRules.addView(note(getString(R.string.c_set_rules_hint)));
+        TextView tvRules = new TextView(this);
+        tvRules.setTextSize(12);
+        tvRules.setTextColor(0xFF8FE8C2);
+        tvRules.setPadding(dp(4), dp(6), dp(4), dp(2));
+        String ruleStat = getString(R.string.c_set_rules_status,
+                String.valueOf(RuleBook.version()), RuleBook.date(),
+                RuleBook.lastResult() + (RuleBook.isLive() ? " · سحابية" : " · مدمجة"));
+        tvRules.setText(ruleStat);
+        cRules.addView(tvRules);
+        String statsLine = Extractors.statsLine();
+        if (statsLine != null) {
+            TextView tvStats = new TextView(this);
+            tvStats.setTextSize(12);
+            tvStats.setTextColor(0xFF8FA3BF);
+            tvStats.setPadding(dp(4), dp(2), dp(4), dp(2));
+            tvStats.setText(getString(R.string.c_set_rules_stats, statsLine));
+            cRules.addView(tvStats);
+        }
+        TextView btnRules = new TextView(this);
+        btnRules.setText(getString(R.string.c_set_rules_btn));
+        btnRules.setTextColor(Neon.CYAN);
+        btnRules.setTextSize(13.5f);
+        btnRules.setTypeface(Typeface.DEFAULT_BOLD);
+        btnRules.setPadding(dp(4), dp(10), dp(4), dp(4));
+        btnRules.setOnClickListener(v -> {
+            btnRules.setText("…");
+            RuleBook.refresh(this, (ok, msg) -> runOnUiThread(() -> {
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                tvRules.setText(getString(R.string.c_set_rules_status,
+                        String.valueOf(RuleBook.version()), RuleBook.date(),
+                        msg + (RuleBook.isLive() ? " · سحابية" : " · مدمجة")));
+                btnRules.setText(getString(R.string.c_set_rules_btn));
+            }));
+        });
+        Neon.press(btnRules);
+        cRules.addView(btnRules);
+        gEngine.content.addView(cRules);
+        gEngine.hay += " محرك قواعد ota تحديث rules cloud سحابة";
+
+        // v6.5 #5: visual duplicate guard policy
+        chipsRow(gEngine, getString(R.string.c_set_dedup_label), getString(R.string.c_set_dedup_hint),
+                new String[]{getString(R.string.c_set_dedup_warn), getString(R.string.c_set_dedup_skip),
+                        getString(R.string.c_set_dedup_off)},
+                "vis_dedup", new int[]{1, 2, 0}, null);
+        // v6.5 #4: fresh downloads jump the queue
+        chipsRow(gEngine, getString(R.string.c_set_prio_label), getString(R.string.c_set_prio_hint),
+                new String[]{getString(R.string.c_set_prio_on), getString(R.string.c_set_prio_off)},
+                "prio_new", new int[]{1, 0}, null);
         root.addView(gEngine.wrap);
 
         // ================= 03 — الملفات والحفظ =================
@@ -1214,7 +1267,19 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
-        sb.append("v6.4 — الوضع النهاري اشتغل بالشكل الصحيح: التبديل بين الليلي ")
+        sb.append("v6.5 — المحرك بيتحكم في نفسه: محرك قواعد OTA يجعل قواعد ")
+                .append("المنصات (المرايا والتوكينز والمضيفين) ملفًا حيًا بينزل ")
+                .append("من السحابة كل ٦ ساعات ويتطبق فورًا — لو منصة اتكسرت ")
+                .append("تصلح بدون تحديث التطبيق. كل منصة بقت وحدة مستقلة بواجهة ")
+                .append("موحدة، وسلاسل المرايا بتقيس معدل نجاحها في بطاقة المحرك. ")
+                .append("الطابور بقى فيه أولوية: اللزق الجديد من الفقاعة أو القلب ")
+                .append("يقفز فوق المهام الخلفية. منع التكرار البصري يفحص بصمة ")
+                .append("الإطار الأول لكل تنزيل مقابل مكتبتك — نفس المقطع يتكشف ")
+                .append("مهما اختلفت الجودة (تحذير أو تجاهل تلقائي). وفي الملفات: ")
+                .append("بحث عربي فوري يتجاهل التشكيل ويوحّد الألف والهاء، وتصنيف ")
+                .append("تلقائي لفئات (طبخ، رياضة، أغاني، تعليم، كوميدي، تقنية، دين). ")
+                .append("\n\n");
+                sb.append("v6.4 — الوضع النهاري اشتغل بالشكل الصحيح: التبديل بين الليلي ")
                 .append("والنهاري بقى تحول حقيقي في كل الشاشات — خلفيات فاتحة، نصوص ")
                 .append("بالحبر الغامق، شريط سفلي نهاري، وأيقونات بلون داكن، مع إبقاء ")
                 .append("مشغل الفيديو سينمائي غامق. البحث الموحّد وصل للمتصفح: مربح ")
@@ -1600,6 +1665,7 @@ public class SettingsActivity extends Activity {
         row.setPadding(0, dp(8), 0, 0);
         int sel = getSp().getInt(key, key.equals("pace") || key.equals("bubble_size")
                 || key.equals("hist_max") || key.equals("qdef") || key.equals("audio_bitrate")
+                || key.equals("vis_dedup") || key.equals("prio_new")
                 ? 1 : 0);
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
