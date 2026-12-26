@@ -16,8 +16,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Designer credits page (v3.0): photo, name, role, contact — reached from the
- * hero tools row and the floating panel.
+ * v6.3 designer & developer page — a proper profile screen, not a credit
+ * note: Aurora hero (avatar + name + role + live version badge), a "follow"
+ * section with the designer's own social accounts (TikTok / Instagram open
+ * the real profiles), direct contact cards (call / WhatsApp) and an app
+ * facts footer. Reached from the hero tools row and the floating panel.
  */
 public class DesignerActivity extends Activity {
 
@@ -25,6 +28,11 @@ public class DesignerActivity extends Activity {
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(Loc.wrap(base));
     }
+
+    /** The designer's own accounts — tap opens the profile in its app. */
+    private static final String TIKTOK_URL = "https://www.tiktok.com/@drbirlen";
+    private static final String INSTAGRAM_URL = "https://www.instagram.com/drbe_rlin";
+    private static final String PHONE = "+201091232230";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,7 +44,7 @@ public class DesignerActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(20), dp(30), dp(20), dp(96));
+        root.setPadding(dp(18), dp(24), dp(18), dp(96));
         sc.addView(root);
         setContentView(sc);
         // v5.1: pinned dock + staggered entrance for the credit cards
@@ -66,7 +74,7 @@ public class DesignerActivity extends Activity {
             startActivity(i);
         });
 
-        // aurora credit card
+        // ================= hero — the Aurora identity card =================
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -75,10 +83,10 @@ public class DesignerActivity extends Activity {
         g.setOrientation(GradientDrawable.Orientation.TL_BR);
         g.setCornerRadius(dp(26));
         card.setBackground(g);
-        card.setPadding(dp(24), dp(28), dp(24), dp(28));
+        card.setPadding(dp(24), dp(28), dp(24), dp(24));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, dp(16), 0, 0);
+        clp.setMargins(0, dp(12), 0, 0);
         card.setLayoutParams(clp);
         root.addView(card);
 
@@ -91,7 +99,7 @@ public class DesignerActivity extends Activity {
         photo.setBackground(pg);
         photo.setPadding(dp(3), dp(3), dp(3), dp(3));
         photo.setClipToOutline(true);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(132), dp(132));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(124), dp(124));
         photo.setLayoutParams(plp);
         card.addView(photo);
 
@@ -100,31 +108,49 @@ public class DesignerActivity extends Activity {
         card.addView(spacer(4));
         card.addView(sub(getString(R.string.b_des_role), 14, 0xFFDCE7F5));
         card.addView(spacer(10));
+        // v6.3: the badge carries the LIVE version instead of a frozen one
+        String ver = UpdateChecker.installedVersionName(this);
+        int verCode = 0;
+        try {
+            verCode = UpdateChecker.installedVersionCode(this);
+        } catch (Exception ignored) {}
         TextView badge = new TextView(this);
-        badge.setText(getString(R.string.b_des_badge));
+        badge.setText(getString(R.string.b_des_badge_live, ver));
         badge.setTextColor(0xFFE8F0FF);
         badge.setTextSize(12);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0x33FFFFFF);
         bg.setCornerRadius(dp(10));
         badge.setBackground(bg);
-        badge.setPadding(dp(12), dp(5), dp(12), dp(5));
+        badge.setPadding(dp(14), dp(6), dp(14), dp(6));
         card.addView(badge);
 
-        root.addView(spacer(24));
+        root.addView(spacer(22));
 
-        Neon.stagger(root);
+        // ================= تابعني — the social section =================
+        root.addView(sectionHead(getString(R.string.b_des_social_title)));
+        root.addView(socialCard("🎵", getString(R.string.b_des_tiktok_title),
+                getString(R.string.b_des_tiktok_handle),
+                getString(R.string.b_des_tiktok_hint), 0xFF1E2A3C, 0xFF69C9D0,
+                () -> openProfile(TIKTOK_URL, "com.zhiliaoapp.musically")));
+        root.addView(socialCard("📸", getString(R.string.b_des_insta_title),
+                getString(R.string.b_des_insta_handle),
+                getString(R.string.b_des_insta_hint), 0xFF2A1B2E, 0xFFE1306C,
+                () -> openProfile(INSTAGRAM_URL, "com.instagram.android")));
 
+        // ================= تواصل مباشر =================
+        root.addView(sectionHead(getString(R.string.b_des_contact_title)));
         // phone card
-        root.addView(actionCard("📞", "+201091232230", getString(R.string.b_des_call_hint), () -> {
+        root.addView(actionCard("📞", PHONE, getString(R.string.b_des_call_hint), () -> {
             try {
-                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:+201091232230")));
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + PHONE)));
             } catch (Exception e) {
                 Toast.makeText(this, getString(R.string.b_des_call_failed), Toast.LENGTH_SHORT).show();
             }
         }));
         // WhatsApp card
-        root.addView(actionCard("💬", getString(R.string.b_des_whatsapp_title), getString(R.string.b_des_whatsapp_hint), () -> {
+        root.addView(actionCard("💬", getString(R.string.b_des_whatsapp_title),
+                getString(R.string.b_des_whatsapp_hint), () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW,
                         Uri.parse("https://wa.me/201091232230")));
@@ -133,11 +159,138 @@ public class DesignerActivity extends Activity {
             }
         }));
 
-        root.addView(spacer(22));
-        sub(getString(R.string.b_des_footer1), 12, 0xFF8FA3BF);
-        sub(getString(R.string.b_des_footer2), 12, 0xFF8FA3BF);
-        root.addView(spacer(8));
+        // ================= حقائق التطبيق — footer =================
+        root.addView(spacer(20));
+        LinearLayout facts = new LinearLayout(this);
+        facts.setOrientation(LinearLayout.VERTICAL);
+        facts.setGravity(Gravity.CENTER_HORIZONTAL);
+        GradientDrawable fg = new GradientDrawable();
+        fg.setColor(0xE6121C33);
+        fg.setCornerRadius(dp(20));
+        fg.setStroke(dp(1), 0xFF2A3A5C);
+        facts.setBackground(fg);
+        facts.setPadding(dp(18), dp(16), dp(18), dp(16));
+        facts.addView(sub(getString(R.string.b_des_footer1), 12, 0xFF8FA3BF));
+        facts.addView(sub(getString(R.string.b_des_footer2), 12, 0xFF8FA3BF));
+        TextView verLine = sub(getString(R.string.c_set_ver_line, ver,
+                String.valueOf(verCode)), 11, 0xFF9FC2FF);
+        verLine.setPadding(0, dp(6), 0, 0);
+        facts.addView(verLine);
+        root.addView(facts);
+        root.addView(spacer(10));
         sub(getString(R.string.b_des_copyright), 11, 0xFF5A6B85);
+
+        Neon.stagger(root);
+    }
+
+    /** Opens a social profile: its own app first, browser as the fallback. */
+    private void openProfile(String url, String appPackage) {
+        try {
+            Intent app = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(appPackage);
+            startActivity(app);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception e2) {
+                Toast.makeText(this, getString(R.string.b_des_open_failed), Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    /** v6.3: a colored section header — small capsule + neon text. */
+    private LinearLayout sectionHead(String label) {
+        LinearLayout h = new LinearLayout(this);
+        h.setOrientation(LinearLayout.HORIZONTAL);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        View tick = new View(this);
+        GradientDrawable tg = new GradientDrawable();
+        tg.setCornerRadius(dp(2));
+        tg.setColor(Neon.CYAN);
+        tick.setBackground(tg);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(4), dp(16));
+        tlp.rightMargin = dp(8);
+        tick.setLayoutParams(tlp);
+        h.addView(tick);
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextColor(0xFFBFD3FF);
+        t.setTextSize(14);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        h.addView(t);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = dp(4);
+        hlp.bottomMargin = dp(10);
+        h.setLayoutParams(hlp);
+        return h;
+    }
+
+    /** v6.3 social row: brand-tinted glass, icon tile, handle + hint, arrow. */
+    private LinearLayout socialCard(String emoji, String title, String handle,
+                                    String hint, int tintColor, int brandColor,
+                                    Runnable action) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(tintColor);
+        g.setCornerRadius(dp(18));
+        g.setStroke(dp(1), brandColor);
+        c.setBackground(g);
+        c.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, dp(10));
+        c.setLayoutParams(lp);
+
+        TextView tile = new TextView(this);
+        tile.setText(emoji);
+        tile.setTextSize(20);
+        tile.setGravity(Gravity.CENTER);
+        GradientDrawable tg = new GradientDrawable();
+        tg.setCornerRadius(dp(14));
+        tg.setColor(0x24FFFFFF);
+        tg.setStroke(dp(1), brandColor);
+        tile.setBackground(tg);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        tile.setLayoutParams(tlp);
+        c.addView(tile);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.leftMargin = dp(14);
+        col.setLayoutParams(clp);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(15);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(t);
+        TextView hd = new TextView(this);
+        hd.setText(handle);
+        hd.setTextColor(brandColor);
+        hd.setTextSize(13);
+        hd.setTypeface(Typeface.DEFAULT_BOLD);
+        hd.setPadding(0, dp(2), 0, 0);
+        col.addView(hd);
+        TextView h = new TextView(this);
+        h.setText(hint);
+        h.setTextColor(0xFF8FA3BF);
+        h.setTextSize(10.5f);
+        h.setPadding(0, dp(2), 0, 0);
+        col.addView(h);
+        c.addView(col);
+
+        TextView arrow = new TextView(this);
+        arrow.setText("‹");
+        arrow.setTextColor(brandColor);
+        arrow.setTextSize(20);
+        c.addView(arrow);
+        c.setOnClickListener(v -> action.run());
+        Neon.press(c);
+        return c;
     }
 
     private LinearLayout actionCard(String emoji, String title, String hint, Runnable action) {
