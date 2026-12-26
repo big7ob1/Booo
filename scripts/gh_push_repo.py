@@ -16,6 +16,7 @@ byte-for-byte at the end without the token (exactly like the app fetches).
 import base64
 import hashlib
 import json
+import pathlib
 import os
 import sys
 import time
@@ -30,12 +31,14 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 32, "6.4"
-CHANGELOG = ("v6.4 — الوضع النهاري بشق الأنفس: تبديل حقيقي للوضع الليلي/النهاري "
-             "في كل الشاشات (كان بيحفظ الاختيار بس مبيغيرش حاجة)، بحث موحّد في "
-             "المتصفح: مربح واحد واختيار المنصة والتدفق يفتح داخل التطبيق، وتصلات "
-             "خفية: كروت الإعدادات كانت مفصولة عن مبدّل الوضع وشاشات ملفاتي/الحالات "
-             "كانت بره نظام الوضع نهائيًا. ")
+VERSION_CODE, VERSION_NAME = 33, "6.5"
+CHANGELOG = ("v6.5 — المحرك بيتحكم في نفسه: (١) قواعد المنصات بقت OTA — ملف "
+             "rules.json بينزل من السحابة ويتطبق فورًا، فلو منصة اتكسرت بتصلح "
+             "بدون تحديث التطبيق؛ (٢) كل منصة بقت وحدة مستقلة بواجهة موحدة؛ "
+             "(٣) سلاسل المرايا بقت بتقيس معدل نجاحها؛ (٤) الطابور بقى فيه "
+             "أولوية — اللزق الجديد بيقفز على القديم؛ (٥) منع التكرار البصري "
+             "ببصمة الإطار الأول؛ (٦) بحث عربي فوري في مكتبتك + تصنيف تلقائي "
+             "للفئات. ")
 PUBLISHED_AT = "2026-12-25"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
@@ -237,7 +240,14 @@ def main():
     (ROOT / "apps" / "boooo-updates" / "README_repo.md").write_text(README, encoding="utf-8")
 
     fails = []
+    # v6.5: the OTA platform rules live next to update.json — the app pulls
+    # them every 6 hours, so upstream breakage is fixed by editing this file
+    rules_src = pathlib.Path(__file__).resolve().parents[1].joinpath(
+        "apps/VideoSaver/assets/rules.json")
+    (dist / "rules.json").write_text(rules_src.read_text(encoding="utf-8"),
+                                     encoding="utf-8")
     for name, tag in [("Boooo.apk", "update server"), ("update.json", "update server"),
+                      ("rules.json", "update server"),
                       ("index.html", "update server")]:
         if not put_file(token, name, dist / name, tag):
             fails.append(name)
