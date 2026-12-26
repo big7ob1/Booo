@@ -103,6 +103,9 @@
     <string name="b_brw_start_title">متصفح Boooo</string>
     <string name="b_brw_start_sub">تفرج وانت بتصفح، ولما توصل للفيديو اضغط&lt;br&gt;«نزّل من الصفحة دي» تحت</string>
     <string name="b_brw_start_hint">الزر الأخضر إلّا ما توصل لفيديو على منصة مدعومة:&lt;br&gt;تيك توك • تويتر/X • انستجرام • فيسبوك • فيميو • بينترست&lt;br&gt;&lt;br&gt;🔑 سجّل دخولك لأي منصة هنا — جلسة الدخول هتستخدم تلقائيًا&lt;br&gt;في التحميلات، والمنشورات الخاصة هتبقى قابلة للتنزيل</string>
+    <string name="b_brw_search_ph">اكتب كلمة… أو الصق رابط فيديو</string>
+    <string name="b_brw_search_title">بحث موحّد</string>
+    <string name="b_brw_search_hint">كلمة واحدة — اختار المنصة والنتيجة بتفتح هنا، وزر التحميل بيولّع لوحده</string>
     <string name="b_brw_enter_url">اكتب عنوان الأول</string>
     <string name="b_brw_invalid_url">عنوان غير صالح</string>
     <string name="b_brw_dl_page_plat">نزّل من الصفحة دي ⬇ (%1$s)</string>
