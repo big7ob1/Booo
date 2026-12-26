@@ -140,4 +140,21 @@
     <string name="b_lay_go_btn">اذهب ↵</string>
     <string name="b_lay_open_external">فتح خارجي 🔗</string>
 
+    <string name="b_lib_search_ph">ابحث في مكتبتك… (عربي أو إنجليزي)</string>
+    <string name="c_dls_dedup_warn">نفس المقطع موجود في مكتبتك: %1$s</string>
+    <string name="c_dls_dedup_skip">مكرر — تم تجاهل الحفظ: %1$s</string>
+    <string name="c_set_rules_title">محرك القواعد الذكي OTA</string>
+    <string name="c_set_rules_hint">قواعد المنصات (المرايا والتوكينز والعناوين) بتنزل من السحابة وتتطبق فورًا — منصة اتكسرت بتنصلح بدون تحديث التطبيق</string>
+    <string name="c_set_rules_btn">تحديث القواعد الآن</string>
+    <string name="c_set_rules_status">القواعد: v%1$d (%2$s) · %3$s</string>
+    <string name="c_set_rules_stats">صحة السلاسل (الجلسة): %1$s</string>
+    <string name="c_set_dedup_label">منع التكرار البصري</string>
+    <string name="c_set_dedup_hint">بصمة الإطار الأول لكل تنزيل بتتقارن بالمكتبة — نفس المقطع يتكشف مهما اختلفت الجودة</string>
+    <string name="c_set_dedup_warn">تحذير فقط</string>
+    <string name="c_set_dedup_skip">تجاهل تلقائي</string>
+    <string name="c_set_dedup_off">إيقاف</string>
+    <string name="c_set_prio_label">أولوية التنزيلات الجديدة</string>
+    <string name="c_set_prio_hint">اللزق من الفقاعة أو القلب بيقفز فوق باقي الطابور</string>
+    <string name="c_set_prio_on">أولوية</string>
+    <string name="c_set_prio_off">بالترتيب</string>
 </resources>
