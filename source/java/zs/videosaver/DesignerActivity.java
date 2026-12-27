@@ -29,6 +29,14 @@ public class DesignerActivity extends Activity {
         super.attachBaseContext(Loc.wrap(base));
     }
 
+
+    /** v7.1.2: system back routes home (the dock finished the caller — a bare
+     *  finish() here used to exit the app entirely). */
+    @Override
+    public void onBackPressed() {
+        Neon.back(this);
+    }
+
     /** The designer's own accounts — tap opens the profile in its app. */
     private static final String TIKTOK_URL = "https://www.tiktok.com/@drbirlen";
     private static final String INSTAGRAM_URL = "https://www.instagram.com/drbe_rlin";
