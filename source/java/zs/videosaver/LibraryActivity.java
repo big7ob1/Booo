@@ -435,7 +435,12 @@ public class LibraryActivity extends Activity {
         }
     }
 
+    /** v7.1.2: system back routes home like every dock tab. */
     @Override
+    public void onBackPressed() {
+        Neon.back(this);
+    }
+
     protected void onResume() {
         super.onResume();
         try {
