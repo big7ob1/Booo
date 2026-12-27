@@ -1322,6 +1322,8 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v7.1.1 — إصلاح سبب انهيار «ملفاتي» جذريًا (ScrollView بطفلين)، بعد تحليل تقرير العطل اللي وصلنا. ")
+                .append("\\n\\n");
         sb.append("v7.1 — ملفاتي ما عادش يخرج من التطبيق (شبكة أمان بشاشة إصلاح)، ")
                 .append("خط Cairo على كل الشاشات، صفحة المصمم بإعادة تصميم كاملة ")
                 .append("مُوسّطة بتتبع الوضع النهاري، وإصلاح الكلمات البيضاء ")
