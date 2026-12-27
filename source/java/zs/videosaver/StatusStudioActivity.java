@@ -91,6 +91,7 @@ public class StatusStudioActivity extends Activity {
         back.setTextSize(14);
         back.setPadding(dp(4), dp(6), dp(14), dp(6));
         back.setOnClickListener(v -> Neon.back(this));
+
         TextView title = new GlitchText(this);
         title.setText(getString(R.string.c_st_title));
         title.setTextColor(Neon.TXT);
@@ -296,6 +297,14 @@ public class StatusStudioActivity extends Activity {
             return "st_tree_w4b";
         }
         return "st_tree_wa";
+    }
+
+
+    /** v7.1.2: system back routes home (the dock finished the caller — a bare
+     *  finish() here used to exit the app entirely). */
+    @Override
+    public void onBackPressed() {
+        Neon.back(this);
     }
 
     private void scan() {
