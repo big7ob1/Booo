@@ -27,7 +27,7 @@ echo "== aapt2 link =="
   --manifest "$PROJ/AndroidManifest.xml" \
   --java "$OUT/gen" \
   --min-sdk-version 24 --target-sdk-version 34 \
-  --version-code 38 --version-name 7.1.1 \
+  --version-code 39 --version-name 7.1.2 \
   -A "$PROJ/assets" \
   "$OUT/res.zip"
 
