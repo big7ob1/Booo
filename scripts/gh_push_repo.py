@@ -31,12 +31,15 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 35, "6.7"
-CHANGELOG = ("v6.7 — الموجة العالمية: حماية PIN ومنع السكرين-شوت، التقاط "
-             "تلقائي لروابط الكليپبورد، استقبال المشاركة من أي تطبيق حتى على "
-             "البارد، مفضلة ★ وفرز كامل في المكتبة، حراسة مساحة التخزين، لغة "
-             "التطبيق عربي/إنجليزي/النظام، ترحيب أول تشغيل وما الجديد بعد كل "
-             "تحديث، صحة الأذونات، ومشاركة تقرير العطل بضغطة واحدة. ")
+VERSION_CODE, VERSION_NAME = 36, "7.0"
+CHANGELOG = ("v7.0 — Aurora Ultra / HyperDownload Engine 3.0: محرك نقل متوازي "
+             "بتقسيم chunks مع استكمال ذكي (ETag/Last-Modified) بعد أي انقطاع، "
+             "مركز تنزيلات حي بالسرعة والوقت المتبقي وإيقاف/استكمال/إعادة لكل "
+             "مهمة، قاعدة مهام SQLite مع سجل كامل، دعم HLS وDASH للروابط "
+             "المباشرة، سياسة إعادة محاولة ذكية تحترم Retry-After وتوقف عند "
+             "الرابط المنتهي بدل التكرار اللانهائي، Aurora Cloud Resolver "
+             "اختياري بحماية SSRF وتوكن، و32 اختبار آلي أخضر — كل شيء على "
+             "جهازك وبنفس الخصوصية. ")
 PUBLISHED_AT = "2026-12-27"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
