@@ -263,4 +263,5 @@
     <string name="b_lib_crash_title">Let’s fix this screen 🛠️</string>
     <string name="b_lib_crash_msg">Unexpected error: %1$s — try “Retry”; if it persists, open Settings → Diagnostics and send the report</string>
     <string name="b_lib_crash_retry">Retry</string>
+    <string name="b_brw_dl_started_stay">Download started in the background 🚀 keep browsing — progress lives in notifications and My Files</string>
 </resources>
