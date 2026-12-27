@@ -285,6 +285,14 @@ public class MainActivity extends Activity {
             tvVer.setText("v" + UpdateChecker.installedVersionName(this) + " • Aurora Orbit");
         } catch (Exception ignored) {}
 
+        // v6.6 rescue path: the updater button lives in Settings — when the
+        // v6.5 crash took Settings down, stranded users could never reach it
+        // again. The version badge now doubles as the update hotspot: a
+        // 6-hour-throttled background check turns it into a one-tap
+        // download + SHA-verify + install, straight from the main screen.
+        final TextView verBadge = tvVer;
+        autoUpdateCheck(verBadge);
+
         requestNeededPermissions();
         IntentFilter f = new IntentFilter(DownloadService.ACTION_STATE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(stateRx, f, Context.RECEIVER_NOT_EXPORTED);
@@ -982,6 +990,91 @@ public class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 12);
         }
+    }
+
+    // ================= v6.6 update rescue path =================
+
+    private volatile boolean updBusy = false;
+
+    /** Throttled background check; flips the badge into an install button. */
+    private void autoUpdateCheck(final TextView badge) {
+        try {
+            long last = sp.getLong("upd_auto_last", 0);
+            if (System.currentTimeMillis() - last < 6 * 3600_000L) return;
+            new Thread(() -> {
+                try {
+                    UpdateChecker.ManifestInfo m = UpdateChecker.check(this);
+                    sp.edit().putLong("upd_auto_last", System.currentTimeMillis()).apply();
+                    int installed = UpdateChecker.installedVersionCode(this);
+                    if (m == null || m.versionCode <= installed) return;
+                    runOnUiThread(() -> offerUpdate(badge, m));
+                } catch (Exception ignored) {}
+            }, "boooo-auto-upd").start();
+        } catch (Exception ignored) {}
+    }
+
+    /** Badge becomes the offer: text, color and the confirm dialog. */
+    private void offerUpdate(final TextView badge, final UpdateChecker.ManifestInfo m) {
+        if (updBusy) return;
+        badge.setText(getString(R.string.b_main_upd_available, m.versionName));
+        badge.setTextColor(0xFF8FE8C2);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.b_main_upd_title, m.versionName))
+                .setMessage(getString(R.string.b_main_upd_body, m.versionName,
+                        String.valueOf(m.versionCode)))
+                .setNegativeButton(getString(R.string.b_main_upd_later), null)
+                .setPositiveButton(getString(R.string.b_main_upd_go),
+                        (d, w) -> runUpdate(badge, m))
+                .show());
+        toast(getString(R.string.b_main_upd_toast, m.versionName));
+    }
+
+    /** Same contract as the Settings updater: download → SHA-256 → install. */
+    private void runUpdate(final TextView badge, final UpdateChecker.ManifestInfo m) {
+        if (updBusy) return;
+        updBusy = true;
+        badge.setTextColor(0xFF9FC2FF);
+        final File dst = new File(UpdateChecker.updateDir(this),
+                "boooo-update-" + m.versionCode + ".apk");
+        new Thread(() -> {
+            try {
+                UpdateChecker.download(this, dst, m.apkUrl, (done, total) -> {
+                    final String s = total > 0
+                            ? getString(R.string.b_main_upd_prog,
+                                    (int) (done * 100 / total))
+                            : getString(R.string.b_main_upd_prog_mb,
+                                    (int) (done / 1048576.0));
+                    runOnUiThread(() -> badge.setText(s));
+                });
+                boolean ok = false;
+                try { ok = UpdateChecker.shaMatches(dst, m.sha256); }
+                catch (Exception ignored) {}
+                final boolean fok = ok;
+                runOnUiThread(() -> {
+                    updBusy = false;
+                    if (!fok) {
+                        dst.delete();
+                        badge.setText(getString(R.string.b_main_upd_fail));
+                        toast(getString(R.string.b_main_upd_fail));
+                        return;
+                    }
+                    toast(getString(R.string.b_main_upd_ready));
+                    if (UpdateChecker.canInstall(this)) {
+                        UpdateChecker.install(this, dst);
+                    } else {
+                        UpdateChecker.openInstallPermissionSettings(this);
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    updBusy = false;
+                    badge.setText(getString(R.string.b_main_upd_fail));
+                    toast(e.getMessage() == null
+                            ? getString(R.string.b_main_upd_fail) : e.getMessage());
+                });
+            }
+        }, "boooo-upd-dl").start();
     }
 
     private void toast(String s) {
