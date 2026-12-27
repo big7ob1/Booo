@@ -8,6 +8,14 @@ import android.app.Service;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import zs.videosaver.engine.CapRegistry;
+import zs.videosaver.engine.ChunkedTransfer;
+import zs.videosaver.engine.MPD;
+import zs.videosaver.engine.RetryPolicy;
+import zs.videosaver.engine.Router;
+import zs.videosaver.engine.SegFetch;
+import zs.videosaver.engine.TaskDB;
+import zs.videosaver.engine.UrlIntel;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
@@ -82,7 +90,17 @@ public class DownloadService extends Service {
     public static final String EXTRA_ETA = "eta";
     /** v6.0: pause/resume the whole queue (notification toggle). */
     public static final String ACTION_PAUSE = "zs.videosaver.PAUSE_DL";
+    // v7.0 HyperDownload: per-task controls for the Download Center (§12)
+    public static final String EXTRA_TASK_ID = "task_id";
+    public static final String ACTION_PAUSE_ONE = "zs.videosaver.PAUSE_ONE";
+    public static final String ACTION_RESUME_ONE = "zs.videosaver.RESUME_ONE";
+    public static final String ACTION_CANCEL_TASK = "zs.videosaver.CANCEL_TASK";
+    public static final String ACTION_RETRY_ONE = "zs.videosaver.RETRY_ONE";
     private volatile boolean paused = false;
+    private final java.util.Map<Long, ChunkedTransfer.Control> chunkCtl =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<Long, SegFetch.Control> segCtlMap =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final String CH_PROGRESS = "dl_progress";
     private static final String CH_ALERTS = "dl_alerts";
@@ -123,6 +141,10 @@ public class DownloadService extends Service {
         int lastPct = -1;
         String sha256 = null;   // v6.0: streamed SHA-256 of the saved bytes
         android.os.PowerManager.WakeLock wl = null;
+        long taskId = 0;              // v7.0: TaskDB row (Download Center identity)
+        volatile String engResult = null; // done|failed|expired|cancelled
+        volatile String engMsg = null;
+        long engT0 = 0;
 
         ActiveJob(int slot, String url, String direct, String ref, boolean audio) {
             this.slot = slot;
@@ -205,8 +227,27 @@ public class DownloadService extends Service {
         return p == 0 ? 1 : p == 2 ? 3 : 2;
     }
 
+    private volatile boolean capsLoaded = false;
+
+    /** v7.0: restore the capability registry snapshot once per process. */
+    private void maybeRestoreCaps() {
+        if (capsLoaded) return;
+        capsLoaded = true;
+        try {
+            java.io.File cf = new java.io.File(getFilesDir(), "aurora_caps.json");
+            if (cf.exists()) {
+                java.io.FileInputStream fi = new java.io.FileInputStream(cf);
+                byte[] b = new byte[(int) Math.min(60000, cf.length())];
+                int n = fi.read(b);
+                fi.close();
+                if (n > 0) CapRegistry.loadJson(new String(b, 0, n, "UTF-8"));
+            }
+        } catch (Exception ignored) {}
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        maybeRestoreCaps();
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         ensureChannels(nm);
         if (intent != null && ACTION_CANCEL.equals(intent.getAction())) {
@@ -226,8 +267,51 @@ public class DownloadService extends Service {
         }
         if (intent != null && ACTION_PAUSE.equals(intent.getAction())) {
             paused = !paused;
+            getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                    .edit().putInt("dl_global_pause", paused ? 1 : 0).apply();
             refreshSummary();
             synchronized (GATE) { GATE.notifyAll(); }
+            return START_NOT_STICKY;
+        }
+        // ---- v7.0: per-task pause/resume/cancel/retry (Download Center) ----
+        if (intent != null && ACTION_PAUSE_ONE.equals(intent.getAction())) {
+            long id = intent.getLongExtra(EXTRA_TASK_ID, -1);
+            ChunkedTransfer.Control c = chunkCtl.get(id);
+            SegFetch.Control sc = segCtlMap.get(id);
+            if (c != null) c.pause.set(true);
+            if (sc != null) sc.pause.set(true);
+            TaskDB.state(this, id, TaskDB.S_PAUSED, null);
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_RESUME_ONE.equals(intent.getAction())) {
+            long id = intent.getLongExtra(EXTRA_TASK_ID, -1);
+            ChunkedTransfer.Control c = chunkCtl.get(id);
+            SegFetch.Control sc = segCtlMap.get(id);
+            if (c != null) c.pause.set(false);
+            if (sc != null) sc.pause.set(false);
+            TaskDB.state(this, id, TaskDB.S_DOWNLOADING, null);
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_CANCEL_TASK.equals(intent.getAction())) {
+            long id = intent.getLongExtra(EXTRA_TASK_ID, -1);
+            ChunkedTransfer.Control c = chunkCtl.get(id);
+            SegFetch.Control sc = segCtlMap.get(id);
+            if (c != null) c.cancel.set(true);
+            if (sc != null) sc.cancel.set(true);
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_RETRY_ONE.equals(intent.getAction())) {
+            long id = intent.getLongExtra(EXTRA_TASK_ID, -1);
+            TaskDB.Row r = TaskDB.get(this, id);
+            if (r != null && r.url != null && r.url.length() > 0) {
+                Intent ni = new Intent(this, DownloadService.class)
+                        .putExtra(EXTRA_URL, r.url)
+                        .putExtra(EXTRA_DIRECT,
+                                Router.M_DIRECT.equals(r.method) ? r.url : "")
+                        .putExtra(EXTRA_PRIO, r.prio);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(ni);
+                else startService(ni);
+            }
             return START_NOT_STICKY;
         }
         String url = intent == null ? null : intent.getStringExtra(EXTRA_URL);
@@ -402,6 +486,17 @@ public class DownloadService extends Service {
     }
 
     private void finishJob(ActiveJob j) {
+        // v7.0: keep the Download Center row in sync with the legacy outcome
+        if (j.taskId > 0) {
+            if (j.lastPublished != null) {
+                TaskDB.state(this, j.taskId, TaskDB.S_DONE, null);
+                TaskDB.setDest(this, j.taskId, j.lastPublished.toString());
+            } else if (j.engResult == null) {
+                TaskDB.state(this, j.taskId, TaskDB.S_FAILED,
+                        j.lastText == null ? "failed" : j.lastText);
+            }
+            saveCaps();
+        }
         if (j.wl != null) {
             try { j.wl.release(); } catch (Exception ignored) {}
             j.wl = null;
@@ -629,6 +724,55 @@ public class DownloadService extends Service {
     private void runJob(ActiveJob j) {
         Extractors.applyPrefs(this); // pace / watermark / filename settings live here
         j.plat = LinkDetector.detect(j.url).name();
+        // ================= v7.0 HyperDownload gate (§3B) =================
+        if (j.direct == null || j.direct.length() == 0) {
+            try {
+                Router.Plan pl = Router.plan(this, j.url);
+                if (!Router.M_LEGACY.equals(pl.mode)) {
+                    j.taskId = TaskDB.insert(this, pl.url,
+                            j.srcUrl != null ? j.srcUrl : j.url, j.plat, pl.mode,
+                            "…", null, pl.meta != null ? Math.max(0, pl.meta.length) : 0,
+                            null, 0);
+                    int attempts = 0;
+                    while (true) {
+                        j.engResult = null;
+                        j.engMsg = null;
+                        j.engT0 = System.currentTimeMillis();
+                        runEngine2(j, pl);
+                        if ("done".equals(j.engResult)) { finishJob(j); return; }
+                        if ("cancelled".equals(j.engResult)) {
+                            TaskDB.state(this, j.taskId, TaskDB.S_CANCELLED, null);
+                            finishJob(j);
+                            return;
+                        }
+                        if ("expired".equals(j.engResult)) { finishJob(j); return; }
+                        attempts++;
+                        TaskDB.retries(this, j.taskId, attempts);
+                        if (attempts >= RetryPolicy.MAX_ATTEMPTS) {
+                            TaskDB.state(this, j.taskId, TaskDB.S_FAILED,
+                                    j.engMsg == null ? "exhausted" : j.engMsg);
+                            finishJob(j);
+                            return;
+                        }
+                        Thread.sleep(Math.max(300, Math.min(8000,
+                                RetryPolicy.nextDelayMs(attempts, null))));
+                        pl = Router.plan(this, j.url);
+                        if (Router.M_LEGACY.equals(pl.mode)) {
+                            finishJob(j);
+                            return;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                if (j.taskId > 0) TaskDB.state(this, j.taskId, TaskDB.S_FAILED,
+                        String.valueOf(e));
+                if (j.taskId > 0) broadcast2(j, "fail", String.valueOf(e), 0, 0);
+                else android.widget.Toast.makeText(this, String.valueOf(e),
+                        android.widget.Toast.LENGTH_LONG).show();
+                finishJob(j);
+                return;
+            }
+        }
         j.srcUrl = j.url;
         // v3.5: keep the CPU awake for the whole download — screen-off Doze
         // used to throttle long saves on battery-saver devices
@@ -886,6 +1030,308 @@ public class DownloadService extends Service {
      * a temp file, classifies the real content, validates it, then publishes it
      * under the correct name/MIME. Nothing invalid reaches the gallery.
      */
+    // ================= v7.0: HyperDownload engine2 (§6/§7/§12) =================
+
+    private ChunkedTransfer.Control chunkCtlFor(long id) {
+        ChunkedTransfer.Control c = new ChunkedTransfer.Control();
+        c.pause.set(paused);
+        chunkCtl.put(id, c);
+        return c;
+    }
+
+    private SegFetch.Control segCtlFor(long id) {
+        SegFetch.Control c = new SegFetch.Control();
+        c.pause.set(paused);
+        segCtlMap.put(id, c);
+        return c;
+    }
+
+    private String engineName(Router.Plan plan) {
+        String n = "";
+        if (plan.meta != null && plan.meta.finalUrl != null) n = UrlIntel.suggestName(plan.meta.finalUrl);
+        if (n.length() == 0 && plan.url != null) n = UrlIntel.suggestName(plan.url);
+        String ext;
+        if (Router.M_HLS.equals(plan.mode)) ext = ".ts";
+        else if (Router.M_DASH.equals(plan.mode)) ext = ".mp4";
+        else ext = "";
+        if (ext.length() > 0) {
+            int dot = n.lastIndexOf('.');
+            n = (dot > 0 ? n.substring(0, dot) : n) + ext;
+        }
+        if (n.length() == 0 || n.length() > 100) {
+            n = "aurora_" + String.format(java.util.Locale.US, "%d", System.currentTimeMillis() % 100000)
+                    + (ext.length() > 0 ? ext : ".mp4");
+        }
+        return n;
+    }
+
+    private String engineMime(Router.Plan plan, String name) {
+        if (plan.meta != null && plan.meta.mime != null
+                && plan.meta.mime.startsWith("video") || plan.meta != null
+                && plan.meta.mime != null && plan.meta.mime.startsWith("audio")
+                || plan.meta != null && plan.meta.mime != null
+                && plan.meta.mime.startsWith("image")) {
+            return plan.meta.mime;
+        }
+        String n = name.toLowerCase();
+        if (n.endsWith(".ts")) return "video/mp2t";
+        if (n.endsWith(".m4a")) return "audio/mp4";
+        if (n.endsWith(".mp3")) return "audio/mpeg";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".png")) return "image/png";
+        return "video/mp4";
+    }
+
+    /** Bridge ChunkedTransfer events into TaskDB/broadcasts — real values only (§12). */
+    private ChunkedTransfer.Listener chunkListener(ActiveJob j, String fname, String mode) {
+        return new ChunkedTransfer.Listener() {
+            long lastDb = 0;
+            final long[] sum = {0};
+
+            @Override public void onState(String s) {
+                if ("paused".equals(s)) TaskDB.state(DownloadService.this, j.taskId,
+                        TaskDB.S_PAUSED, null);
+                else if ("downloading".equals(s) || "merging".equals(s))
+                    TaskDB.state(DownloadService.this, j.taskId, TaskDB.S_DOWNLOADING, null);
+                else if ("cancelled".equals(s)) j.engResult = "cancelled";
+            }
+
+            @Override public void onProgress(long done, long total, long bps, int conns) {
+                if (j.cancelled) chunkCtl.get(j.taskId).cancel.set(true);
+                if (ctlPaused(j.taskId)) chunkCtl.get(j.taskId).pause.set(true);
+                sum[0] = done;
+                j.lastText = fname + " " + TaskDB.human(done)
+                        + (total > 0 ? "/" + TaskDB.human(total) : "");
+                if (total > 0) j.lastPct = (int) (done * 100 / total);
+                long now = System.currentTimeMillis();
+                if (now - lastDb > 800) {
+                    lastDb = now;
+                    TaskDB.progress(DownloadService.this, j.taskId, done, total);
+                    long eta = bps > 0 && total > done ? (total - done) / bps : 0;
+                    broadcast2(j, "progress", j.lastText, bps, eta);
+                    updateNotif(j, j.lastText, j.lastPct);
+                }
+            }
+
+            @Override public void onDone(File f) {
+                enginePublish(j, f, fname, mode);
+            }
+
+            @Override public void onFail(int cls, String message) {
+                engineFail(j, cls, message, mode);
+            }
+        };
+    }
+
+    private SegFetch.Listener segListener(ActiveJob j, String fname, String mode) {
+        return new SegFetch.Listener() {
+            long sum = 0;
+            long lastDb = 0;
+
+            @Override public void onSegment(int idx, int total, long bytes) {
+                if (j.cancelled) segCtlMap.get(j.taskId).cancel.set(true);
+                sum += bytes;
+                j.lastText = fname + " — " + idx + "/" + total;
+                long now = System.currentTimeMillis();
+                if (now - lastDb > 800) {
+                    lastDb = now;
+                    TaskDB.progress(DownloadService.this, j.taskId, sum, 0);
+                    broadcast2(j, "progress", j.lastText, 0, 0);
+                    updateNotif(j, j.lastText, total > 0 ? idx * 100 / total : -1);
+                }
+            }
+
+            @Override public void onState(String s) {
+                if ("cancelled".equals(s)) j.engResult = "cancelled";
+                else if ("merging".equals(s)) TaskDB.state(DownloadService.this,
+                        j.taskId, TaskDB.S_DOWNLOADING, null);
+            }
+
+            @Override public void onDone(File f) {
+                enginePublish(j, f, fname, mode);
+            }
+
+            @Override public void onFail(int cls, String message) {
+                engineFail(j, cls, message, mode);
+            }
+        };
+    }
+
+    private SegFetch.Listener audioListener(ActiveJob j, File af) {
+        return new SegFetch.Listener() {
+            @Override public void onSegment(int idx, int total, long bytes) {}
+
+            @Override public void onState(String s) {}
+
+            @Override public void onDone(File f) {
+                try {
+                    Uri u = publishEngineFile(f, af.getName(), "audio/mp4");
+                    if (u != null) android.widget.Toast.makeText(DownloadService.this,
+                            getString(R.string.b_dc_audio_saved),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    f.delete();
+                } catch (Exception ignored) {}
+            }
+
+            @Override public void onFail(int cls, String message) {}
+        };
+    }
+
+    private boolean ctlPaused(long taskId) {
+        ChunkedTransfer.Control c = chunkCtl.get(taskId);
+        return c != null && c.pause.get();
+    }
+
+    private void enginePublish(ActiveJob j, File f, String fname, String mode) {
+        try {
+            String mime = engineMimeFromName(fname);
+            Uri uri = publishEngineFile(f, fname, mime);
+            j.lastPublished = uri;
+            j.savedCount++;
+            j.savedBytes = f.length();
+            j.lastText = fname;
+            TaskDB.progress(this, j.taskId, f.length(), f.length());
+            TaskDB.state(this, j.taskId, TaskDB.S_DONE, null);
+            TaskDB.setDest(this, j.taskId, uri.toString());
+            CapRegistry.record(j.plat, mode, true, System.currentTimeMillis() - j.engT0);
+            saveCaps();
+            broadcast2(j, "done", getString(R.string.b_dc_done_msg), 0, 0);
+            j.engResult = "done";
+            f.delete();
+        } catch (Exception e) {
+            j.engResult = "failed";
+            j.engMsg = String.valueOf(e);
+            TaskDB.state(this, j.taskId, TaskDB.S_FAILED, j.engMsg);
+            broadcast2(j, "fail", j.engMsg, 0, 0);
+        }
+    }
+
+    private void engineFail(ActiveJob j, int cls, String message, String mode) {
+        CapRegistry.record(j.plat, mode, false, System.currentTimeMillis() - j.engT0);
+        saveCaps();
+        if (cls == RetryPolicy.EXPIRED) {
+            j.engResult = "expired";
+            j.engMsg = getString(R.string.b_dc_expired_msg);
+        } else {
+            j.engResult = "failed";
+            j.engMsg = message;
+        }
+        TaskDB.state(this, j.taskId, TaskDB.S_FAILED, j.engMsg);
+        broadcast2(j, "fail", j.engMsg, 0, 0);
+    }
+
+    private String engineMimeFromName(String name) {
+        String n = name == null ? "" : name.toLowerCase();
+        if (n.endsWith(".ts")) return "video/mp2t";
+        if (n.endsWith(".m4a")) return "audio/mp4";
+        if (n.endsWith(".mp3")) return "audio/mpeg";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".webp")) return "image/webp";
+        if (n.endsWith(".gif")) return "image/gif";
+        if (n.endsWith(".webm")) return "video/webm";
+        return "video/mp4";
+    }
+
+    /** v7.0: publish a finished engine temp file into the gallery like legacy saves. */
+    private Uri publishEngineFile(File f, String name, String mime) throws Exception {
+        String n = name.toLowerCase();
+        boolean image = n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
+                || n.endsWith(".webp") || n.endsWith(".gif");
+        boolean audio = n.endsWith(".m4a") || n.endsWith(".mp3") || n.endsWith(".ogg")
+                || n.endsWith(".opus") || n.endsWith(".wav");
+        String sub = image ? Environment.DIRECTORY_PICTURES
+                : audio ? Environment.DIRECTORY_MUSIC
+                : Environment.DIRECTORY_MOVIES;
+        if (Build.VERSION.SDK_INT >= 29) {
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+            cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+            cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, sub + "/VideoSaver");
+            cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+            android.net.Uri collection = image
+                    ? android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    : audio ? android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    : android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+            android.net.Uri uri = getContentResolver().insert(collection, cv);
+            if (uri == null) throw new Exception("mediastore insert failed");
+            try (java.io.OutputStream os = getContentResolver().openOutputStream(uri);
+                 java.io.FileInputStream fi = new java.io.FileInputStream(f)) {
+                byte[] b = new byte[128 * 1024];
+                int r;
+                while ((r = fi.read(b)) >= 0) os.write(b, 0, r);
+            }
+            android.content.ContentValues done = new android.content.ContentValues();
+            done.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+            getContentResolver().update(uri, done, null, null);
+            return uri;
+        }
+        File pub = new File(Environment.getExternalStoragePublicDirectory(sub), "VideoSaver");
+        if (!pub.exists()) pub.mkdirs();
+        File out = new File(pub, name);
+        try (java.io.FileInputStream fi = new java.io.FileInputStream(f);
+             java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) {
+            byte[] b = new byte[128 * 1024];
+            int r;
+            while ((r = fi.read(b)) >= 0) fo.write(b, 0, r);
+        }
+        android.media.MediaScannerConnection.scanFile(this,
+                new String[]{out.getAbsolutePath()}, new String[]{mime}, null);
+        return android.net.Uri.fromFile(out);
+    }
+
+    /** v7.0: full engine2 run for one plan (HLS/DASH/DIRECT with smart retry). */
+    private void runEngine2(ActiveJob j, Router.Plan plan) throws Exception {
+        enforceNetworkPref();
+        enforceSpaceGuard();
+        String fname = engineName(plan);
+        String mode = plan.mode;
+        TaskDB.setMethod(this, j.taskId, mode);
+        TaskDB.setFilename(this, j.taskId, fname);
+        File dest = new File(Router.workDir(this), fname);
+        File metaF = new File(Router.workDir(this), fname + ".meta");
+        broadcast2(j, "start", getString(R.string.c_dls_resolving), 0, 0);
+
+        if (Router.M_HLS.equals(mode)) {
+            Router.Plan hp = Router.resolveHls(plan.url);
+            SegFetch.fetch(hp.hls.segments, hp.hls.initUri, dest,
+                    new File(Router.workDir(this), fname + "_seg"), 15000,
+                    segCtlFor(j.taskId), segListener(j, fname, mode));
+        } else if (Router.M_DASH.equals(mode)) {
+            Router.Plan dp = Router.resolveDash(plan.url);
+            if (dp.dash.bestVideo == null) throw new Exception("no video representation");
+            MPD.Rep v = dp.dash.bestVideo;
+            if (v.segments.isEmpty() && v.baseUrl != null) {
+                ChunkedTransfer.download(v.baseUrl, dest, metaF, null, 6, 15000,
+                        chunkCtlFor(j.taskId), chunkListener(j, fname, mode));
+            } else {
+                SegFetch.fetch(v.segments, v.init, dest,
+                        new File(Router.workDir(this), fname + "_seg"), 15000,
+                        segCtlFor(j.taskId), segListener(j, fname, mode));
+                // §6 honesty: no on-device muxer → the separate audio track is
+                // saved alongside instead of being silently dropped
+                if (dp.dash.bestAudio != null && dp.dash.bestAudio.segments.size() > 0) {
+                    File af = new File(Router.workDir(this), fname + "_audio.m4a");
+                    SegFetch.fetch(dp.dash.bestAudio.segments, dp.dash.bestAudio.init, af,
+                            new File(Router.workDir(this), fname + "_aseg"), 15000,
+                            segCtlFor(j.taskId), audioListener(j, af));
+                }
+            }
+        } else {
+            ChunkedTransfer.download(plan.url, dest, metaF, null, 6, 15000,
+                    chunkCtlFor(j.taskId), chunkListener(j, fname, mode));
+        }
+    }
+
+    private void saveCaps() {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), "aurora_caps.json");
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(f);
+            fo.write(CapRegistry.toJson().getBytes("UTF-8"));
+            fo.close();
+        } catch (Exception ignored) {}
+    }
+
     private Uri downloadToGallery(ActiveJob j, Extractors.VideoInfo info,
             String baseName, boolean acceptHevc) throws Exception {
         List<String> urls = new ArrayList<>();
@@ -1401,6 +1847,21 @@ public class DownloadService extends Service {
         pendingPh = null;
         pendingDup = null;
         i.putExtra(EXTRA_SLOT, j.slot);
+        if (j.taskId > 0) i.putExtra(EXTRA_TASK_ID, j.taskId);
+        sendBroadcast(i);
+    }
+
+    /** v7.0: state broadcast with real speed/eta from the engine (§12). */
+    private void broadcast2(ActiveJob j, String state, String msg, long bps, long eta) {
+        Intent i = new Intent(ACTION_STATE).setPackage(getPackageName());
+        i.putExtra(EXTRA_STATE, state);
+        i.putExtra(EXTRA_MSG, msg);
+        i.putExtra(EXTRA_SLOT, j.slot);
+        if (j.taskId > 0) i.putExtra(EXTRA_TASK_ID, j.taskId);
+        if (j.plat != null) i.putExtra(EXTRA_PLAT, j.plat);
+        if (j.srcUrl != null) i.putExtra(EXTRA_SRC_URL, j.srcUrl);
+        if (bps > 0) i.putExtra(EXTRA_BPS, bps);
+        if (eta > 0) i.putExtra(EXTRA_ETA, eta);
         sendBroadcast(i);
     }
 
