@@ -31,13 +31,13 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 34, "6.6"
-CHANGELOG = ("v6.6 — إصلاح عاجل: كراش فتح الإعدادات في v6.5 بسبب خلل تنسيق في "
-             "سطر حالة القواعد تم إصلاحه، والإعدادات بقت محصّنة بحيث أي عيب "
-             "مستقبلي في بطاقة واحدة مش هيقع الشاشة كلها. وأهم إضافة: زر "
-             "التحديث بقى كمان في الشاشة الرئيسية — شارة النسخة بتبقى «تحديث "
-             "متاح — دوس هنا» وتنزّل ويتحقق ويثبت من غير فتح الإعدادات أبدًا. ")
-PUBLISHED_AT = "2026-12-25"
+VERSION_CODE, VERSION_NAME = 35, "6.7"
+CHANGELOG = ("v6.7 — الموجة العالمية: حماية PIN ومنع السكرين-شوت، التقاط "
+             "تلقائي لروابط الكليپبورد، استقبال المشاركة من أي تطبيق حتى على "
+             "البارد، مفضلة ★ وفرز كامل في المكتبة، حراسة مساحة التخزين، لغة "
+             "التطبيق عربي/إنجليزي/النظام، ترحيب أول تشغيل وما الجديد بعد كل "
+             "تحديث، صحة الأذونات، ومشاركة تقرير العطل بضغطة واحدة. ")
+PUBLISHED_AT = "2026-12-27"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
                   "test_update_protocol.py", "gh_upload_updates.py",
