@@ -252,16 +252,23 @@ public class LibraryActivity extends Activity {
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
+        // v7.1.1 crash fix — THE «ملفاتي» killer caught by the v7.1 net:
+        // IllegalStateException "ScrollView can host only one direct child".
+        // llList and the grid were both added to sv directly; they now live
+        // inside a single host container (their mutual show/hide is unchanged).
+        LinearLayout listHost = new LinearLayout(this);
+        listHost.setOrientation(LinearLayout.VERTICAL);
         llList = new LinearLayout(this);
         llList.setOrientation(LinearLayout.VERTICAL);
         llList.setPadding(0, dp(10), 0, dp(10));
-        sv.addView(llList);
+        listHost.addView(llList);
         // v6.2: the 3-column thumbnail grid — filled only in grid mode
         grid = new android.widget.GridLayout(this);
         grid.setColumnCount(3);
         grid.setUseDefaultMargins(false);
         grid.setVisibility(View.GONE);
-        sv.addView(grid);
+        listHost.addView(grid);
+        sv.addView(listHost);
         LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
