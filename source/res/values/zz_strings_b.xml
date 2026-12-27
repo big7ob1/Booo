@@ -263,4 +263,7 @@
     <string name="c_cloud_testing">جاري اختبار الاتصال…</string>
     <string name="c_cloud_ok">الاتصال سليم — السحابة جاهزة ✅</string>
     <string name="c_cloud_fail">تعذر الاتصال بالخادم — راجع الرابط/التوكن أو تعطل الخدمة</string>
+    <string name="b_lib_crash_title">عايزين نصلّح الصفحة دي 🛠️</string>
+    <string name="b_lib_crash_msg">حصل خطأ غير متوقع: %1$s — جرّب «إعادة المحاولة»، ولو استمر افتح الإعدادات ← تشخيص وإرسال التقرير</string>
+    <string name="b_lib_crash_retry">إعادة المحاولة</string>
 </resources>
