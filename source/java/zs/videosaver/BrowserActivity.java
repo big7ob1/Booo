@@ -3,6 +3,7 @@ package zs.videosaver;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
@@ -322,12 +323,15 @@ public class BrowserActivity extends Activity {
             toast(getString(R.string.b_brw_not_supported, LinkDetector.supportedList()));
             return;
         }
-        Intent i = new Intent(this, MainActivity.class)
-                .setAction(Intent.ACTION_SEND)
-                .putExtra(Intent.EXTRA_TEXT, cur)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        Neon.go(this, i);
-        toast(getString(R.string.b_brw_sent_to_app));
+        // v7.1.2: kick DownloadService directly — the browser stays open and
+        // the user keeps browsing while the download runs in the background
+        // (same service call startFromMain() makes, minus the navigation)
+        Intent i = new Intent(this, DownloadService.class)
+                .putExtra(DownloadService.EXTRA_URL, cur)
+                .putExtra(DownloadService.EXTRA_PRIO, 1);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+        else startService(i);
+        toast(getString(R.string.b_brw_dl_started_stay));
     }
 
     private void toast(String s) {
