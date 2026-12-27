@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private static final int[] BG_SEL = {R.drawable.bg_icon_selected, R.drawable.bg_icon_normal};
 
     private EditText etLink;
+    // v6.7 trust layer fields live with their methods below
     private TextView tvStatus, tvOpacity, tvPlatHint;
     private android.widget.LinearLayout llHistory, histHeader;
     private TextView tvHistoryTitle, tvTicker;
@@ -297,6 +298,8 @@ public class MainActivity extends Activity {
         IntentFilter f = new IntentFilter(DownloadService.ACTION_STATE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(stateRx, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(stateRx, f);
+        Neon.applySecure(this);
+        onCreateTail();
     }
 
     @Override
@@ -313,6 +316,8 @@ public class MainActivity extends Activity {
         refreshStats();
         refreshTicker();
         Night.apply(this); // v6.4: everything dynamic re-inked in day mode
+        Neon.applySecure(this);
+        maybeCaptureClipboard();
     }
 
     /** v5.1: the HUD status ticker — marquee line under the identity bar. */
@@ -910,6 +915,162 @@ public class MainActivity extends Activity {
                 startFromMain();
             }
         }
+    }
+
+    // ================= v6.7: trust & privacy layer =================
+
+    private long lastBack = 0L;
+    private static volatile boolean sessionUnlocked = false;
+    private static boolean healthAsked = false;
+
+    /** Cold-start tail of the trust layer (once, from onCreate). */
+    private void onCreateTail() {
+        Neon.applySecure(this);
+        handleSendIntent(getIntent());
+        maybePermissionHealth();
+        if (lockNeeded()) showLock();
+        else { sessionUnlocked = true; maybeShowWelcome(); maybeShowWhatsNew(); }
+    }
+
+    /** v6.7: accidental-exit guard — double back leaves the app. */
+    @Override
+    public void onBackPressed() {
+        long now = System.currentTimeMillis();
+        if (now - lastBack < 2200L) { super.onBackPressed(); return; }
+        lastBack = now;
+        Neon.haptic(getWindow().getDecorView());
+        toast(getString(R.string.b_main_exit_hint));
+    }
+
+    /** v6.7: cold-start path for links shared from other apps. */
+    private void handleSendIntent(Intent in) {
+        try {
+            if (in == null || !Intent.ACTION_SEND.equals(in.getAction())) return;
+            String t = in.getStringExtra(Intent.EXTRA_TEXT);
+            if (t == null || t.trim().length() == 0) return;
+            etLink.setText(t.trim());
+            toast(getString(R.string.b_main_share_in));
+            startFromMain();
+        } catch (Exception ignored) {}
+    }
+
+    /** v6.7: clipboard watcher — offer one-tap analysis of a fresh link. */
+    private void maybeCaptureClipboard() {
+        try {
+            if (sp.getInt("clip_watch", 1) == 0) return;
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return;
+            android.content.ClipDescription cd = cm.getPrimaryClipDescription();
+            if (cd == null || !cd.hasMimeType("text/*")) return;
+            android.content.ClipData data = cm.getPrimaryClip();
+            if (data == null || data.getItemCount() == 0) return;
+            CharSequence cs = data.getItemAt(0).getText();
+            if (cs == null) return;
+            String raw = cs.toString().trim();
+            if (raw.length() == 0 || raw.length() > 500) return;
+            String url = LinkDetector.cleanUrl(raw);
+            if (LinkDetector.detect(url) == LinkDetector.Platform.UNKNOWN) return;
+            String last = sp.getString("clip_last", "");
+            if (url.equals(last) || url.equals(LinkDetector.cleanUrl(
+                    etLink.getText().toString().trim()))) return;
+            sp.edit().putString("clip_last", url).apply();
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.b_main_clip_title))
+                    .setMessage(getString(R.string.b_main_clip_body,
+                            LinkDetector.platformName(LinkDetector.detect(url))))
+                    .setPositiveButton(getString(R.string.b_main_clip_go), (d, w) -> {
+                        etLink.setText(url);
+                        startFromMain();
+                    })
+                    .setNegativeButton(getString(R.string.b_main_clip_no), null)
+                    .show();
+        } catch (Exception ignored) {}
+    }
+
+    private boolean lockNeeded() {
+        return sp.getString("pin_hash", "").length() > 0 && !sessionUnlocked;
+    }
+
+    /** v6.7: PIN gate — nothing of the app is reachable until it passes. */
+    private void showLock() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        in.setHint(getString(R.string.b_main_locked_hint));
+        in.setMaxLines(1);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setPadding(Neon.dp(this, 24), Neon.dp(this, 12), Neon.dp(this, 24), 0);
+        box.addView(in, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.b_main_locked_title))
+                .setMessage(getString(R.string.b_main_locked_msg))
+                .setView(box)
+                .setCancelable(false)
+                .setPositiveButton(getString(R.string.b_main_locked_ok), (d, w) -> {
+                    if (Neon.sha256Hex(in.getText().toString().trim())
+                            .equals(sp.getString("pin_hash", ""))) {
+                        sessionUnlocked = true;
+                        maybeShowWelcome();
+                        maybeShowWhatsNew();
+                    } else {
+                        toast(getString(R.string.b_main_locked_wrong));
+                        finish();
+                    }
+                })
+                .setNegativeButton(getString(R.string.b_main_locked_exit),
+                        (d, w) -> finish())
+                .show();
+    }
+
+    /** v6.7: first-run welcome — what it does + the privacy promise. */
+    private void maybeShowWelcome() {
+        if (sp.getInt("welcomed", 0) == 1) return;
+        sp.edit().putInt("welcomed", 1).apply();
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.b_main_welcome_title))
+                .setMessage(getString(R.string.b_main_welcome_body))
+                .setPositiveButton(getString(R.string.b_main_welcome_ok), null)
+                .show();
+    }
+
+    /** v6.7: what's-new dialog — once per installed build. */
+    private void maybeShowWhatsNew() {
+        int code = 0;
+        try { code = UpdateChecker.installedVersionCode(this); }
+        catch (Exception ignored) {}
+        if (code <= 0 || sp.getInt("seen_build", 0) >= code) return;
+        sp.edit().putInt("seen_build", code).apply();
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.b_main_wn_title))
+                .setMessage(getString(R.string.c_whats_new_body))
+                .setPositiveButton(getString(R.string.b_main_wn_ok), null)
+                .show();
+    }
+
+    /** v6.7: permission health — one honest line instead of silent breakage. */
+    private void maybePermissionHealth() {
+        boolean ok;
+        if (Build.VERSION.SDK_INT >= 33) {
+            ok = checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES)
+                    == PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(android.Manifest.permission.READ_MEDIA_VIDEO)
+                    == PackageManager.PERMISSION_GRANTED;
+        } else {
+            ok = checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        if (ok || healthAsked) return;
+        healthAsked = true;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.b_main_perm_title))
+                .setMessage(getString(R.string.b_main_perm_body))
+                .setNegativeButton(getString(R.string.b_main_perm_later), null)
+                .setPositiveButton(getString(R.string.b_main_perm_fix),
+                        (d, w) -> requestNeededPermissions())
+                .show();
     }
 
     private void startFromMain() {
