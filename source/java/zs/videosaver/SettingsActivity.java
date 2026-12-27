@@ -15,6 +15,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.EditText;
 import android.widget.Toast;
 
 import java.io.File;
@@ -207,6 +208,34 @@ public class SettingsActivity extends Activity {
         updBtn.setOnClickListener(v -> checkForUpdate());
         cUpd.addView(updBtn);
         root.addView(cUpd);
+
+        // ================= v6.7: Privacy & Comfort studio =================
+        LinearLayout cSec = card(cardColor(), 14);
+        LinearLayout.LayoutParams seclp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        seclp.setMargins(dp(14), dp(10), dp(14), dp(2));
+        cSec.setLayoutParams(seclp);
+        cSec.addView(title(getString(R.string.c_set_sec_title), 14, true));
+        cSec.addView(note(getString(R.string.c_set_sec_note)));
+        TextView pinBtn = miniBtn(getSp().getString("pin_hash", "").length() > 0
+                ? getString(R.string.c_set_pin_change) : getString(R.string.c_set_pin_btn));
+        pinBtn.setOnClickListener(v -> pinDialog());
+        cSec.addView(pinBtn);
+        if (getSp().getString("pin_hash", "").length() > 0) {
+            TextView pinRm = miniBtn(getString(R.string.c_set_pin_remove));
+            pinRm.setOnClickListener(v -> pinRemoveDialog());
+            cSec.addView(pinRm);
+        }
+        toggleRow(cSec, getString(R.string.c_set_secure_label),
+                getString(R.string.c_set_secure_hint), "secure_on", 0);
+        toggleRow(cSec, getString(R.string.c_set_sound_label),
+                getString(R.string.c_set_sound_hint), "snd_done", 0);
+        toggleRow(cSec, getString(R.string.c_set_haptic_label),
+                getString(R.string.c_set_haptic_hint), "haptic", 1);
+        TextView crashBtn = miniBtn(getString(R.string.c_set_crash_btn));
+        crashBtn.setOnClickListener(v -> shareCrashReport());
+        cSec.addView(crashBtn);
+        root.addView(cSec);
 
         // ================= Aurora Status Studio — fixed card (v6.0) =================
         // Grants SAF access to the WhatsApp / WhatsApp Business status folders
@@ -986,6 +1015,7 @@ public class SettingsActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
+        Neon.applySecure(this);
         Night.apply(this); // v6.2 auto day/night background
         // v6.0.1: dock indices grew with the Status tab — settings is index 4
         Neon.dock(this, 4, () -> {
@@ -1272,6 +1302,16 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v6.7 — الموجة العالمية: حماية برمز PIN ومنع تصوير الشاشة ")
+                .append("داخل التطبيق، التقاط تلقائي لروابط الكليپبورد مع عرض ")
+                .append("للتأكيد، استقبال الروابط من زر المشاركة في كل التطبيقات ")
+                .append("حتى عند التشغيل البارد، مفضلة ★ وفرز بالأحدث والأقدم ")
+                .append("والاسم والحجم في المكتبة، حراسة مساحة التخزين قبل ")
+                .append("التنزيل، لغة التطبيق عربي/إنجليزي/لغة الجهاز، ترحيب أول ")
+                .append("تشغيل ونافذة «ما الجديد» بعد كل تحديث، فحص صحة الأذونات، ")
+                .append("ومشاركة تقرير العطل بضغطة واحدة — كل ده على جهازك ")
+                .append("بأقصى احترام لخصوصيتك. ")
+                .append("\n\n");
         sb.append("v6.6 — إصلاح عاجل لكراش فتح الإعدادات في v6.5 (خطأ تنسيق في ")
                 .append("سطر حالة القواعد كان يفقع الشاشة لحظة الفتح)، مع تحصين ")
                 .append("شامل: بطاقات الإعدادات الجديدة بقت fail-open — أي عيب ")
@@ -1635,6 +1675,160 @@ public class SettingsActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    // ================= v6.7: privacy & comfort helpers =================
+
+    /** Compact full-width action button used by the privacy card. */
+    private TextView miniBtn(String label) {
+        TextView b = new TextView(this);
+        b.setText(label);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(14);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(16));
+        g.setColor(THEME_COLORS[getSp().getInt("theme", 0)]);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(8), dp(10), dp(8), 0);
+        b.setLayoutParams(lp);
+        Neon.press(b);
+        return b;
+    }
+
+    /** ✅/⬜ preference row (autoRow idiom) for the comfort toggles. */
+    private void toggleRow(LinearLayout c, String label, String hint, String key, int def) {
+        TextView row = new TextView(this);
+        Runnable[] paint = new Runnable[1];
+        paint[0] = () -> {
+            boolean on = getSp().getInt(key, def) == 1;
+            row.setText((on ? "✅ " : "⬜ ") + label);
+            row.setTextColor(on ? Neon.LIME : 0xFFDCE7F5);
+        };
+        row.setTextSize(14);
+        row.setPadding(dp(4), dp(10), dp(4), dp(4));
+        row.setOnClickListener(v -> {
+            getSp().edit().putInt(key, getSp().getInt(key, def) == 1 ? 0 : 1).apply();
+            paint[0].run();
+        });
+        paint[0].run();
+        c.addView(row);
+        TextView h = note(hint);
+        h.setTextSize(12);
+        h.setTextColor(0xFF8FA3BF);
+        c.addView(h);
+    }
+
+    /** v6.7: set or change the PIN (current code required when one exists). */
+    private void pinDialog() {
+        boolean has = getSp().getString("pin_hash", "").length() > 0;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(12), dp(24), 0);
+        final android.widget.EditText[] fields = new android.widget.EditText[has ? 3 : 2];
+        String[] hints = has
+                ? new String[]{getString(R.string.c_set_pin_cur),
+                        getString(R.string.c_set_pin_new),
+                        getString(R.string.c_set_pin_again)}
+                : new String[]{getString(R.string.c_set_pin_new),
+                        getString(R.string.c_set_pin_again)};
+        for (int i = 0; i < fields.length; i++) {
+            fields[i] = new android.widget.EditText(this);
+            fields[i].setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+            fields[i].setHint(hints[i]);
+            fields[i].setMaxLines(1);
+            box.addView(fields[i], new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.c_set_pin_dlg_title))
+                .setView(box)
+                .setNegativeButton(getString(R.string.c_set_saf_back), null)
+                .setPositiveButton(getString(R.string.c_set_ok), (d, w) -> {
+                    int off = has ? 1 : 0;
+                    String nw = fields[off].getText().toString().trim();
+                    String ag = fields[off + 1].getText().toString().trim();
+                    if (has && !Neon.sha256Hex(fields[0].getText().toString().trim())
+                            .equals(getSp().getString("pin_hash", ""))) {
+                        Toast.makeText(this, getString(R.string.c_set_pin_cur_wrong),
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (nw.length() < 4) {
+                        Toast.makeText(this, getString(R.string.c_set_pin_short),
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (!nw.equals(ag)) {
+                        Toast.makeText(this, getString(R.string.c_set_pin_mismatch),
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    getSp().edit().putString("pin_hash", Neon.sha256Hex(nw)).apply();
+                    Toast.makeText(this, getString(R.string.c_set_pin_saved),
+                            Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    /** v6.7: remove the PIN after verifying the current code. */
+    private void pinRemoveDialog() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        in.setHint(getString(R.string.c_set_pin_cur));
+        in.setMaxLines(1);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(24), dp(12), dp(24), 0);
+        box.addView(in, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.c_set_pin_dlg_title))
+                .setView(box)
+                .setNegativeButton(getString(R.string.c_set_saf_back), null)
+                .setPositiveButton(getString(R.string.c_set_pin_remove), (d, w) -> {
+                    if (Neon.sha256Hex(in.getText().toString().trim())
+                            .equals(getSp().getString("pin_hash", ""))) {
+                        getSp().edit().remove("pin_hash").apply();
+                        Toast.makeText(this, getString(R.string.c_set_pin_removed),
+                                Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, getString(R.string.c_set_pin_cur_wrong),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                }).show();
+    }
+
+    /** v6.7: share the last crash log for faster, evidence-based support. */
+    private void shareCrashReport() {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), "last_crash.txt");
+            if (!f.exists() || f.length() == 0) {
+                Toast.makeText(this, getString(R.string.c_set_crash_none),
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            java.io.FileInputStream fi = new java.io.FileInputStream(f);
+            long skip = Math.max(0, f.length() - 4000);
+            fi.skip(skip);
+            byte[] b = new byte[4000];
+            int n = fi.read(b);
+            fi.close();
+            String txt = new String(b, 0, Math.max(0, n), "UTF-8");
+            android.content.Intent s = new android.content.Intent(
+                    android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT,
+                            "Boooo crash report v" + UpdateChecker.installedVersionName(this))
+                    .putExtra(android.content.Intent.EXTRA_TEXT, txt);
+            startActivity(android.content.Intent.createChooser(s,
+                    getString(R.string.c_set_crash_btn)));
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.c_set_crash_none),
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     private android.content.SharedPreferences getSp() {
