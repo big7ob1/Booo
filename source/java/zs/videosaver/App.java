@@ -52,6 +52,25 @@ public class App extends android.app.Application {
         });
     }
 
+    /** v7.1: record a CAUGHT crash (screens that recover instead of dying). */
+    public static void noteCrash(android.content.Context c, Throwable e) {
+        try {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(sw));
+            String txt = "وقت العطل: " + new SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())
+                    + " (مُعالَج داخل الشاشة)\nالنسخة: "
+                    + UpdateChecker.installedVersionName(c)
+                    + " (" + UpdateChecker.installedVersionCode(c) + ")"
+                    + "\nأندرويد: " + android.os.Build.VERSION.SDK_INT
+                    + " — " + android.os.Build.MODEL
+                    + "\n\n" + sw;
+            FileOutputStream fo = c.openFileOutput(CRASH_FILE, MODE_PRIVATE);
+            fo.write(txt.getBytes("UTF-8"));
+            fo.close();
+        } catch (Throwable ignored) {}
+    }
+
     /** The stored crash report — null when no crash was caught yet. */
     public static String lastCrash(android.content.Context c) {
         try {
