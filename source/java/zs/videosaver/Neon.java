@@ -155,8 +155,52 @@ public final class Neon {
 
     /** Staggered entrance for a freshly rendered list/section. Long lists
      * (40+) just appear — animating hundreds of rows wastes frames. */
+    // ============ v7.1: Cairo — the app-wide typeface ============
+    private static android.graphics.Typeface cairoR, cairoB;
+
+    /** Cairo Regular/Bold from assets (static instanced weights), cached. */
+    public static android.graphics.Typeface cairo(Context c, boolean bold) {
+        if (cairoR == null) {
+            try {
+                cairoR = android.graphics.Typeface.createFromAsset(
+                        c.getAssets(), "fonts/Cairo-Regular.ttf");
+            } catch (Exception e) {
+                cairoR = android.graphics.Typeface.create("sans-serif",
+                        android.graphics.Typeface.NORMAL);
+            }
+        }
+        if (cairoB == null) {
+            try {
+                cairoB = android.graphics.Typeface.createFromAsset(
+                        c.getAssets(), "fonts/Cairo-Bold.ttf");
+            } catch (Exception e) {
+                cairoB = android.graphics.Typeface.create("sans-serif",
+                        android.graphics.Typeface.BOLD);
+            }
+        }
+        return bold ? cairoB : cairoR;
+    }
+
+    /** Routes every text view in the tree to Cairo, keeping bold/italic. */
+    public static void applyCairo(View v) {
+        if (v instanceof android.widget.TextView) {
+            android.widget.TextView t = (android.widget.TextView) v;
+            android.graphics.Typeface tf = t.getTypeface();
+            int style = tf == null ? 0 : tf.getStyle();
+            try {
+                t.setTypeface(cairo(t.getContext(),
+                        (style & android.graphics.Typeface.BOLD) != 0), style);
+            } catch (Exception ignored) {}
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) applyCairo(g.getChildAt(i));
+        }
+    }
+
     public static void stagger(ViewGroup g) {
         if (g == null || g.getChildCount() > 40) return;
+        applyCairo(g);
         long d = 0;
         for (int i = 0; i < g.getChildCount(); i++) {
             View c = g.getChildAt(i);
@@ -325,6 +369,7 @@ public final class Neon {
             ((ViewGroup) root.getParent()).setClipChildren(false);
             ((ViewGroup) root.getParent()).setClipToPadding(false);
         }
+        Neon.applyCairo(root); // v7.1: dock labels ride the Cairo system too
         int[] ids = {R.id.btnLibrary, R.id.btnStatus, R.id.btnBrowser, R.id.btnDockCore,
                 R.id.btnSettings, R.id.btnDesigner};
         Class<?>[] targets = {LibraryActivity.class, StatusStudioActivity.class,
