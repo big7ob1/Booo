@@ -235,6 +235,7 @@ public class StatusStudioActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
+        Neon.applySecure(this);
         Night.apply(this); // v6.4: day/night transform now reaches the studio
         Neon.dock(this, 1, () -> {
             Intent i = new Intent(this, MainActivity.class)
