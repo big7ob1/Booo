@@ -597,6 +597,8 @@ public class DownloadService extends Service {
             pendingPh = ph;
             if (twin == null) return saved;
             if (mode == 2) {
+                pendingPh = null; // no done broadcast follows — never leak the
+                                  // skipped file's hash onto the next job
                 deleteSaved(saved);
                 String msg = getString(R.string.c_dls_dedup_skip, baseName);
                 alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE), msg, null);
