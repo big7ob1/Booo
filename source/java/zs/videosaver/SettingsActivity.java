@@ -428,7 +428,11 @@ public class SettingsActivity extends Activity {
         gEngine.content.addView(cHp);
         gEngine.hay += " حالة نظام صحة تبريد هويات";
 
-        // v6.5 #1: OTA rules engine — live platform knobs from the cloud
+        // v6.5 #1: OTA rules engine — live platform knobs from the cloud.
+        // v6.6 HARDENING: the whole block is fail-open — any future bug in a
+        // card must NEVER take Settings down again (a broken Settings page
+        // also hides the updater button, which strands the user).
+        try {
         LinearLayout cRules = card(cardColor(), 14);
         cRules.addView(title(getString(R.string.c_set_rules_title), 14, true));
         cRules.addView(note(getString(R.string.c_set_rules_hint)));
@@ -480,6 +484,7 @@ public class SettingsActivity extends Activity {
         chipsRow(gEngine, getString(R.string.c_set_prio_label), getString(R.string.c_set_prio_hint),
                 new String[]{getString(R.string.c_set_prio_on), getString(R.string.c_set_prio_off)},
                 "prio_new", new int[]{1, 0}, null);
+        } catch (Exception e) { /* fail-open: settings must never die */ }
         root.addView(gEngine.wrap);
 
         // ================= 03 — الملفات والحفظ =================
@@ -1267,7 +1272,17 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
-        sb.append("v6.5 — المحرك بيتحكم في نفسه: محرك قواعد OTA يجعل قواعد ")
+        sb.append("v6.6 — إصلاح عاجل لكراش فتح الإعدادات في v6.5 (خطأ تنسيق في ")
+                .append("سطر حالة القواعد كان يفقع الشاشة لحظة الفتح)، مع تحصين ")
+                .append("شامل: بطاقات الإعدادات الجديدة بقت fail-open — أي عيب ")
+                .append("مستقبلي في بطاقة واحدة مش هيسقط الشاشة ولا هيعطّل زر ")
+                .append("التحديث. والأهم: طريق نجاة للتحديث من الشاشة الرئيسية — ")
+                .append("شارة النسخة بتفحص السحابة كل ٦ ساعات، ولو فيه نسخة أحدث ")
+                .append("بتتحول لزر «تحديث متاح» بينزّل ويتحقق بالبصمة ويثبت ")
+                .append("من غير فتح الإعدادات أبدًا، فأي عطل مستقبلي في الإعدادات ")
+                .append("مش هيحبس حد عن التحديث تاني. ")
+                .append("\n\n");
+                sb.append("v6.5 — المحرك بيتحكم في نفسه: محرك قواعد OTA يجعل قواعد ")
                 .append("المنصات (المرايا والتوكينز والمضيفين) ملفًا حيًا بينزل ")
                 .append("من السحابة كل ٦ ساعات ويتطبق فورًا — لو منصة اتكسرت ")
                 .append("تصلح بدون تحديث التطبيق. كل منصة بقت وحدة مستقلة بواجهة ")
