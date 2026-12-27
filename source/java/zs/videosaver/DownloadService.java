@@ -643,6 +643,7 @@ public class DownloadService extends Service {
         } catch (Exception ignored) {}
         try {
             enforceNetworkPref();
+            enforceSpaceGuard();
             LinkDetector.Platform p = LinkDetector.detect(j.url);
             String key = Extractors.chainKey(p);
             broadcast(j, "start", getString(R.string.c_dls_resolving), null);
@@ -1288,6 +1289,18 @@ public class DownloadService extends Service {
      * Wi-Fi-only setting (v3.4): when enabled, jobs on metered connections
      * (mobile data / hotspots) refuse politely instead of burning the quota.
      */
+    /** v6.7: refuse to start when free space is critically low (150 MB). */
+    private void enforceSpaceGuard() throws Exception {
+        long free;
+        try {
+            File probe = new File(Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS), "VideoSaver");
+            free = new android.os.StatFs(probe.getAbsolutePath()).getAvailableBytes();
+        } catch (Exception ignored) { return; } // probe unavailable — never block
+        if (free > 0 && free < 150L * 1024L * 1024L)
+            throw new Exception(getString(R.string.c_dls_space_low));
+    }
+
     private void enforceNetworkPref() throws Exception {
         android.content.SharedPreferences sp =
                 getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
