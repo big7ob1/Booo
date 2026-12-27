@@ -182,12 +182,13 @@ public class LibraryActivity extends Activity {
         catRow.setOrientation(LinearLayout.HORIZONTAL);
         catRow.setPadding(0, dp(8), 0, 0);
         String[] tags = {"all", "cooking", "sports", "music", "education",
-                "comedy", "tech", "religion", "other"};
+                "comedy", "tech", "religion", "other", "star"};
         catChips = new TextView[tags.length];
         for (int i = 0; i < tags.length; i++) {
             final String tag = tags[i];
             TextView c = new TextView(this);
-            c.setText(LibraryIndex.label(tag));
+            c.setText(tag.equals("star") ? getString(R.string.b_lib_fav_chip)
+                    : LibraryIndex.label(tag));
             c.setTextSize(12);
             c.setPadding(dp(12), dp(7), dp(12), dp(7));
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -202,6 +203,41 @@ public class LibraryActivity extends Activity {
         catScroll.addView(catRow);
         root.addView(catScroll);
         restyleCatChips();
+
+        // v6.7: sort chips — newest / oldest / name / size
+        LinearLayout sortRow = new LinearLayout(this);
+        sortRow.setOrientation(LinearLayout.HORIZONTAL);
+        sortRow.setPadding(0, dp(10), 0, 0);
+        String[] sortNames = {getString(R.string.b_lib_sort_new),
+                getString(R.string.b_lib_sort_old), getString(R.string.b_lib_sort_name),
+                getString(R.string.b_lib_sort_size)};
+        java.util.List<TextView> sortChips = new java.util.ArrayList<>();
+        int curSort = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getInt("lib_sort", 0);
+        for (int i = 0; i < sortNames.length; i++) {
+            final int idx = i;
+            TextView sc = new TextView(this);
+            sc.setText(sortNames[i]);
+            sc.setTextSize(12);
+            sc.setPadding(dp(12), dp(7), dp(12), dp(7));
+            LinearLayout.LayoutParams srtlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) srtlp.leftMargin = dp(6);
+            sc.setLayoutParams(srtlp);
+            sc.setOnClickListener(v -> {
+                getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                        .edit().putInt("lib_sort", idx).apply();
+                for (int j = 0; j < sortChips.size(); j++)
+                    paintSortChip(sortChips.get(j), j == idx);
+                refresh();
+            });
+            sortChips.add(sc);
+            sortRow.addView(sc);
+        }
+        for (int j = 0; j < sortChips.size(); j++)
+            paintSortChip(sortChips.get(j), j == curSort);
+        root.addView(sortRow);
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
@@ -249,6 +285,20 @@ public class LibraryActivity extends Activity {
         delSel.setOnClickListener(v -> deleteSelected());
         Neon.press(delSel);
         selBar.addView(delSel);
+        // v6.7: star the current selection
+        TextView favSel = new TextView(this);
+        favSel.setText(getString(R.string.b_lib_sel_fav));
+        favSel.setTextColor(0xFFFFD166);
+        favSel.setTextSize(13);
+        favSel.setPadding(dp(10), dp(6), dp(10), dp(6));
+        favSel.setOnClickListener(v -> {
+            if (sel.isEmpty()) return;
+            toggleFavs(new java.util.HashSet<>(sel), true);
+            toast(getString(R.string.b_lib_fav_added, sel.size()));
+            sel.clear(); syncSelBar(); render();
+        });
+        Neon.press(favSel);
+        selBar.addView(favSel);
         TextView exitSel = new TextView(this);
         exitSel.setText(getString(R.string.b_lib_sel_exit));
         exitSel.setTextColor(Neon.DIM);
@@ -284,6 +334,7 @@ public class LibraryActivity extends Activity {
         dock.setLayoutParams(dlp);
         page.addView(dock);
         setContentView(page);
+        Neon.applySecure(this);
         Night.apply(this); // v6.4: day/night transform now reaches the library
         Neon.dock(this, 0, () -> {
             Intent i = new Intent(this, MainActivity.class)
@@ -325,7 +376,14 @@ public class LibraryActivity extends Activity {
         items.clear();
         collectMediaStore(items);
         collectSaf(items);
-        Collections.sort(items, (a, b) -> Long.compare(b.ts, a.ts));
+        // v6.7: sort modes — 0 newest, 1 oldest, 2 name, 3 size
+        final int sm = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getInt("lib_sort", 0);
+        if (sm == 1) Collections.sort(items, (a, b) -> Long.compare(a.ts, b.ts));
+        else if (sm == 2) Collections.sort(items, (a, b) ->
+                a.name.compareToIgnoreCase(b.name));
+        else if (sm == 3) Collections.sort(items, (a, b) -> Long.compare(b.size, a.size));
+        else Collections.sort(items, (a, b) -> Long.compare(b.ts, a.ts));
         render();
     }
 
@@ -483,7 +541,7 @@ public class LibraryActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         loadThumb(iv, it);
         TextView name = new TextView(this);
-        name.setText(it.name);
+        name.setText((favSet().contains(it.name) ? "★ " : "") + it.name);
         name.setTextColor(0xFFE6F1FF);
         name.setTextSize(10);
         name.setMaxLines(1);
@@ -622,16 +680,42 @@ public class LibraryActivity extends Activity {
         if (filter.equals("audio") && !m.startsWith("audio")) return false;
         // v6.5 #6: search tokens + category tag
         if (searchQ.length() > 0 && !LibraryIndex.match(it.name, searchQ)) return false;
-        if (!catFilter.equals("all")
+        if (!catFilter.equals("all") && !catFilter.equals("star")
                 && !LibraryIndex.tag(it.name, m).equals(catFilter)) return false;
+        if (catFilter.equals("star")) return favSet().contains(it.name);
         return true;
+    }
+
+    /** v6.7: favorites set (StringSet is read-only — callers copy first). */
+    private java.util.Set<String> favSet() {
+        return getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getStringSet("fav_names", new java.util.HashSet<>());
+    }
+
+    /** v6.7: add/remove a batch of names from favorites, then repaint. */
+    private void toggleFavs(java.util.Set<String> names, boolean on) {
+        android.content.SharedPreferences spf =
+                getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
+        java.util.Set<String> cur = new java.util.HashSet<>(favSet());
+        if (on) cur.addAll(names); else cur.removeAll(names);
+        spf.edit().putStringSet("fav_names", cur).apply();
+    }
+
+    /** v6.7: styling for the sort chips row. */
+    private void paintSortChip(TextView c, boolean on) {
+        c.setTextColor(on ? Neon.CYAN : 0xFF8FA3BF);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(14));
+        g.setColor(on ? 0x2B00E5FF : 0x1A223258);
+        g.setStroke(dp(1), on ? 0x5500E5FF : 0x33223258);
+        c.setBackground(g);
     }
 
     /** Selected styling for the category chips row. */
     private void restyleCatChips() {
         if (catChips == null) return;
         String[] tags = {"all", "cooking", "sports", "music", "education",
-                "comedy", "tech", "religion", "other"};
+                "comedy", "tech", "religion", "other", "star"};
         for (int i = 0; i < catChips.length; i++) {
             boolean on = tags[i].equals(catFilter);
             GradientDrawable g = new GradientDrawable();
