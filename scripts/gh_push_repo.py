@@ -31,8 +31,8 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 38, "7.1.1"
-CHANGELOG = ("v7.1.1 — سبب انهيار «ملفاتي» اتصلح جذريًا بعد وصول تقرير العطل: ScrollView ممنوع يستضيف طفلين مباشرين، وشبكة المصغرات كانت بتتضاف كتاني. الإصلاح في حاوية واحدة، ونفس نظام كايرو وإعادة التصميم وتلوين النهاري شغال زي v7.1. ")
+VERSION_CODE, VERSION_NAME = 39, "7.1.2"
+CHANGELOG = ("v7.1.2 — زر الرجوع من صفحة المصمم والتبويبات بيرجعك للرئيسية بدل ما يخرج من التطبيق، والتحميل من المتصفح بقى بيشتغل في الخلفية وأنت مكتمل تصفح — بدون قفزة للرئيسية. ")
 PUBLISHED_AT = "2026-12-27"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
