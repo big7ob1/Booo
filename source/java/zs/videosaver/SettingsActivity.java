@@ -1322,6 +1322,11 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v7.1 — ملفاتي ما عادش يخرج من التطبيق (شبكة أمان بشاشة إصلاح)، ")
+                .append("خط Cairo على كل الشاشات، صفحة المصمم بإعادة تصميم كاملة ")
+                .append("مُوسّطة بتتبع الوضع النهاري، وإصلاح الكلمات البيضاء ")
+                .append("اللي كانت بتختفي في النهاري مع إعادة تلوين تلقائية. ")
+                .append("\\n\\n");
         sb.append("v7.0 — Aurora Ultra: محرك HyperDownload 3.0 بنقل متوازي ")
                 .append("وتقسيم chunks واستكمال ذكي بعد أي انقطاع (ETag/Last-")
                 .append("Modified)، مركز تنزيلات حي يعرض السرعة والوقت المتبقي ")
