@@ -84,7 +84,12 @@ public class SettingsActivity extends Activity {
     }
     private final ArrayList<Group> groups = new ArrayList<>();
 
+    /** v7.1.2: system back routes home like every dock tab. */
     @Override
+    public void onBackPressed() {
+        Neon.back(this);
+    }
+
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ScrollView sc = new ScrollView(this);
@@ -1322,6 +1327,8 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v7.1.2 — رجوع التابات بيرجعك للرئيسية بدل الخروج، والتحميل من المتصفح بقى في الخلفية وأنت مكتمل تصفح. ")
+                .append("\\n\\n");
         sb.append("v7.1.1 — إصلاح سبب انهيار «ملفاتي» جذريًا (ScrollView بطفلين)، بعد تحليل تقرير العطل اللي وصلنا. ")
                 .append("\\n\\n");
         sb.append("v7.1 — ملفاتي ما عادش يخرج من التطبيق (شبكة أمان بشاشة إصلاح)، ")
