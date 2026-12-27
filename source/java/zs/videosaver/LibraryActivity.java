@@ -79,6 +79,17 @@ public class LibraryActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // v7.1 crash net: «ملفاتي» must NEVER exit the app — any unexpected
+        // error lands on a graceful repair screen (stack kept in last_crash)
+        try {
+            buildUI();
+        } catch (Throwable e) {
+            App.noteCrash(this, e);
+            fallback(e);
+        }
+    }
+
+    private void buildUI() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(14), dp(16), dp(96));
@@ -344,6 +355,59 @@ public class LibraryActivity extends Activity {
         });
     }
 
+    /** v7.1: graceful repair screen instead of a process kill. */
+    private void fallback(Throwable e) {
+        try {
+            LinearLayout f = new LinearLayout(this);
+            f.setOrientation(LinearLayout.VERTICAL);
+            f.setGravity(android.view.Gravity.CENTER);
+            f.setBackgroundColor(Night.pageBg(this));
+            f.setPadding(dp(24), dp(24), dp(24), dp(24));
+            TextView t = new TextView(this);
+            t.setText(getString(R.string.b_lib_crash_title));
+            t.setTextColor(Neon.TXT);
+            t.setTextSize(16);
+            t.setTypeface(Neon.cairo(this, true));
+            t.setGravity(android.view.Gravity.CENTER);
+            f.addView(t);
+            TextView msg = new TextView(this);
+            String s = String.valueOf(e);
+            msg.setText(getString(R.string.b_lib_crash_msg,
+                    s.length() > 160 ? s.substring(0, 160) : s));
+            msg.setTextColor(Neon.DIM);
+            msg.setTextSize(12);
+            msg.setGravity(android.view.Gravity.CENTER);
+            msg.setPadding(0, dp(10), 0, 0);
+            f.addView(msg);
+            TextView retry = new TextView(this);
+            retry.setText(getString(R.string.b_lib_crash_retry));
+            retry.setTextColor(Neon.CYAN);
+            retry.setTextSize(14);
+            retry.setPadding(dp(18), dp(10), dp(18), dp(10));
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(16));
+            g.setColor(0x1400E5FF);
+            g.setStroke(dp(1), Neon.CYAN);
+            retry.setBackground(g);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.topMargin = dp(18);
+            retry.setLayoutParams(rlp);
+            retry.setOnClickListener(v -> recreate());
+            Neon.press(retry);
+            f.addView(retry);
+            setContentView(f);
+            Night.apply(this);
+        } catch (Throwable ignored) {
+            // last resort: at least leave a dead-simple screen, never a crash
+            try {
+                TextView t = new TextView(this);
+                t.setText(getString(R.string.b_lib_crash_title));
+                setContentView(t);
+            } catch (Throwable more) {}
+        }
+    }
+
     private void restyleChips() {
         for (int i = 0; i < 4; i++) {
             boolean on = i == 0 ? filter.equals("all")
@@ -367,7 +431,24 @@ public class LibraryActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
+        try {
+            refresh();
+        } catch (Throwable e) {
+            // v7.1: never die here — surface the error inline instead
+            App.noteCrash(this, e);
+            if (llList != null) {
+                llList.removeAllViews();
+                TextView err = new TextView(this);
+                String s = String.valueOf(e);
+                err.setText(getString(R.string.b_lib_crash_msg,
+                        s.length() > 120 ? s.substring(0, 120) : s));
+                err.setTextColor(Neon.DIM);
+                err.setTextSize(12);
+                err.setPadding(dp(16), dp(24), dp(16), 0);
+                err.setGravity(android.view.Gravity.CENTER);
+                llList.addView(err);
+            }
+        }
     }
 
     // ================= data gathering =================
