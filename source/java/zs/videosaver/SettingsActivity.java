@@ -237,6 +237,26 @@ public class SettingsActivity extends Activity {
         cSec.addView(crashBtn);
         root.addView(cSec);
 
+        // ================= v7.0: Aurora Cloud Resolver (optional, §8) =================
+        try {
+            LinearLayout cCl = card(cardColor(), 14);
+            LinearLayout.LayoutParams cllp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cllp.setMargins(dp(14), dp(10), dp(14), dp(2));
+            cCl.setLayoutParams(cllp);
+            cCl.addView(title(getString(R.string.c_cloud_title), 14, true));
+            cCl.addView(note(getString(R.string.c_cloud_note)));
+            toggleRow(cCl, getString(R.string.c_cloud_on),
+                    getString(R.string.c_cloud_on_hint), "cloud_on", 0);
+            TextView cfgBtn = miniBtn(getString(R.string.c_cloud_cfg));
+            cfgBtn.setOnClickListener(v -> cloudConfigDialog());
+            cCl.addView(cfgBtn);
+            TextView testBtn = miniBtn(getString(R.string.c_cloud_test));
+            testBtn.setOnClickListener(v -> cloudTest());
+            cCl.addView(testBtn);
+            root.addView(cCl);
+        } catch (Exception ignored) { }
+
         // ================= Aurora Status Studio — fixed card (v6.0) =================
         // Grants SAF access to the WhatsApp / WhatsApp Business status folders
         // and the optional save destination. Nothing is scanned until granted.
@@ -1302,6 +1322,15 @@ public class SettingsActivity extends Activity {
 
     private void showChangelog() {
         StringBuilder sb = new StringBuilder();
+        sb.append("v7.0 — Aurora Ultra: محرك HyperDownload 3.0 بنقل متوازي ")
+                .append("وتقسيم chunks واستكمال ذكي بعد أي انقطاع (ETag/Last-")
+                .append("Modified)، مركز تنزيلات حي يعرض السرعة والوقت المتبقي ")
+                .append("وحالة كل مهمة مع إيقاف/استكمال/إعادة/أولوية، قاعدة مهام ")
+                .append("SQLite، دعم قوائم HLS وDASH، سياسة إعادة محاولة تحترم ")
+                .append("Retry-After وتتوقف صدقًا عند الرابط المنتهي، سحابة ")
+                .append("اختيارية بحماية SSRF، و32 اختبار آلي — بدون أي تضحية ")
+                .append("بالخصوصية. ")
+                .append("\n\n");
         sb.append("v6.7 — الموجة العالمية: حماية برمز PIN ومنع تصوير الشاشة ")
                 .append("داخل التطبيق، التقاط تلقائي لروابط الكليپبورد مع عرض ")
                 .append("للتأكيد، استقبال الروابط من زر المشاركة في كل التطبيقات ")
@@ -1829,6 +1858,73 @@ public class SettingsActivity extends Activity {
             Toast.makeText(this, getString(R.string.c_set_crash_none),
                     Toast.LENGTH_SHORT).show();
         }
+    }
+
+    // ================= v7.0: Aurora Cloud Resolver helpers (§8) =================
+
+    /** Configure the optional resolver endpoint (URL + token, stored locally). */
+    private void cloudConfigDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(12), dp(24), 0);
+        final android.widget.EditText url = new android.widget.EditText(this);
+        url.setHint(getString(R.string.c_cloud_url_hint));
+        url.setText(getSp().getString("cloud_url", ""));
+        url.setMaxLines(1);
+        final android.widget.EditText tok = new android.widget.EditText(this);
+        tok.setHint(getString(R.string.c_cloud_token_hint));
+        tok.setText(getSp().getString("cloud_token", ""));
+        tok.setMaxLines(1);
+        box.addView(url, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(tok, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.c_cloud_title))
+                .setView(box)
+                .setNegativeButton(getString(R.string.c_set_saf_back), null)
+                .setPositiveButton(getString(R.string.c_set_ok), (d, w) -> {
+                    String u = url.getText().toString().trim();
+                    if (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+                    getSp().edit()
+                            .putString("cloud_url", u)
+                            .putString("cloud_token", tok.getText().toString().trim())
+                            .apply();
+                }).show();
+    }
+
+    /** Live /health probe — real answer, no fabricated connectivity. */
+    private void cloudTest() {
+        final String u = getSp().getString("cloud_url", "");
+        if (u.length() == 0) {
+            Toast.makeText(this, getString(R.string.c_cloud_need_url),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, getString(R.string.c_cloud_testing), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String res;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                        new java.net.URL(u + "/health").openConnection();
+                c.setConnectTimeout(6000);
+                c.setReadTimeout(8000);
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = c.getInputStream()) {
+                    byte[] b = new byte[4096];
+                    int r;
+                    while ((r = in.read(b)) >= 0) bo.write(b, 0, r);
+                }
+                c.disconnect();
+                res = bo.toString("UTF-8");
+            } catch (Exception e) {
+                res = null;
+            }
+            final boolean ok = res != null && res.contains("\"ok\":true");
+            runOnUiThread(() -> Toast.makeText(this, getString(ok
+                    ? R.string.c_cloud_ok : R.string.c_cloud_fail),
+                    Toast.LENGTH_LONG).show());
+        }, "aurora-cloud-test").start();
     }
 
     private android.content.SharedPreferences getSp() {
