@@ -122,6 +122,7 @@ public class PlayerActivity extends Activity {
         });
 
         setContentView(root);
+        Neon.applySecure(this);
 
         vv.setOnPreparedListener(mp -> {
             prepared = true;
