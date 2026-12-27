@@ -2,7 +2,6 @@ package zs.videosaver;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -12,15 +11,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * v6.3 designer & developer page — a proper profile screen, not a credit
- * note: Aurora hero (avatar + name + role + live version badge), a "follow"
- * section with the designer's own social accounts (TikTok / Instagram open
- * the real profiles), direct contact cards (call / WhatsApp) and an app
- * facts footer. Reached from the hero tools row and the floating panel.
+ * v7.1 — designer & developer page, fully rebuilt: everything centered,
+ * Cairo typography, day/night-aware cards, and a tighter hierarchy
+ * (hero → follow → contact → facts). Same behavior as v6.3: the designer's
+ * own TikTok/Instagram open their apps first, direct call & WhatsApp cards,
+ * live version badge, pinned dock (index 5).
  */
 public class DesignerActivity extends Activity {
 
@@ -37,42 +37,43 @@ public class DesignerActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // v7.1: same crash net as the library — this screen never kills the app
+        try {
+            buildUI();
+        } catch (Throwable e) {
+            App.noteCrash(this, e);
+            fallback();
+        }
+    }
+
+    private void buildUI() {
+        android.widget.FrameLayout page = new android.widget.FrameLayout(this);
+        page.setBackgroundColor(Night.pageBg(this));
 
         ScrollView sc = new ScrollView(this);
         sc.setFillViewport(true);
-        sc.setBackgroundColor(Night.pageBg(this)); // v6.4: follows day/night
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(18), dp(24), dp(18), dp(96));
-        sc.addView(root);
-        setContentView(sc);
-        // v5.1: pinned dock + staggered entrance for the credit cards
-        android.widget.FrameLayout page = new android.widget.FrameLayout(this);
-        // v6.0.1 crash fix: detach sc from the window content first
-        if (sc.getParent() instanceof ViewGroup) {
-            ((ViewGroup) sc.getParent()).removeView(sc);
-        }
-        sc.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+        root.setPadding(dp(18), dp(22), dp(18), dp(110));
+        sc.addView(root, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        page.addView(sc, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        page.addView(sc);
-        View dock = android.view.LayoutInflater.from(this).inflate(R.layout.dock_bar, page, false);
-        android.widget.FrameLayout.LayoutParams dlp = new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.BOTTOM);
-        int dm = dp(14);
-        dlp.setMargins(dm, 0, dm, dp(10));
-        dock.setLayoutParams(dlp);
-        page.addView(dock);
-        setContentView(page);
-        Night.apply(this); // v6.2 auto day/night background
-        // v6.0.1: dock indices grew with the Status tab — designer is index 5
-        Neon.dock(this, 5, () -> {
-            Intent i = new Intent(this, MainActivity.class)
-                    .putExtra("ny_go", "1")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        });
+
+        // ================= header pill =================
+        TextView pill = new TextView(this);
+        pill.setText("A U R O R A   U L T R A");
+        pill.setTextColor(Neon.CYAN);
+        pill.setTextSize(11);
+        pill.setLetterSpacing(0.18f);
+        pill.setPadding(dp(16), dp(6), dp(16), dp(6));
+        GradientDrawable pg2 = new GradientDrawable();
+        pg2.setCornerRadius(dp(14));
+        pg2.setColor(0x1400E5FF);
+        pg2.setStroke(dp(1), 0x3300E5FF);
+        pill.setBackground(pg2);
+        root.addView(pill);
 
         // ================= hero — the Aurora identity card =================
         LinearLayout card = new LinearLayout(this);
@@ -83,10 +84,10 @@ public class DesignerActivity extends Activity {
         g.setOrientation(GradientDrawable.Orientation.TL_BR);
         g.setCornerRadius(dp(26));
         card.setBackground(g);
-        card.setPadding(dp(24), dp(28), dp(24), dp(24));
+        card.setPadding(dp(24), dp(26), dp(24), dp(24));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, dp(12), 0, 0);
+        clp.setMargins(0, dp(16), 0, 0);
         card.setLayoutParams(clp);
         root.addView(card);
 
@@ -104,10 +105,17 @@ public class DesignerActivity extends Activity {
         card.addView(photo);
 
         card.addView(spacer(14));
-        card.addView(title(getString(R.string.b_des_name), 24));
+        GlitchText name = new GlitchText(this);
+        name.setText(getString(R.string.b_des_name));
+        name.setTextColor(0xFFFFFFFF);
+        name.setTextSize(24);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setGravity(Gravity.CENTER);
+        card.addView(name);
         card.addView(spacer(4));
         card.addView(sub(getString(R.string.b_des_role), 14, 0xFFDCE7F5));
-        card.addView(spacer(10));
+        card.addView(spacer(12));
+
         // v6.3: the badge carries the LIVE version instead of a frozen one
         String ver = UpdateChecker.installedVersionName(this);
         int verCode = 0;
@@ -125,47 +133,47 @@ public class DesignerActivity extends Activity {
         badge.setPadding(dp(14), dp(6), dp(14), dp(6));
         card.addView(badge);
 
-        root.addView(spacer(22));
-
         // ================= تابعني — the social section =================
+        root.addView(spacer(22));
         root.addView(sectionHead(getString(R.string.b_des_social_title)));
         root.addView(socialCard("🎵", getString(R.string.b_des_tiktok_title),
                 getString(R.string.b_des_tiktok_handle),
-                getString(R.string.b_des_tiktok_hint), 0xFF1E2A3C, 0xFF69C9D0,
+                getString(R.string.b_des_tiktok_hint), 0xFF69C9D0,
                 () -> openProfile(TIKTOK_URL, "com.zhiliaoapp.musically")));
         root.addView(socialCard("📸", getString(R.string.b_des_insta_title),
                 getString(R.string.b_des_insta_handle),
-                getString(R.string.b_des_insta_hint), 0xFF2A1B2E, 0xFFE1306C,
+                getString(R.string.b_des_insta_hint), 0xFFE1306C,
                 () -> openProfile(INSTAGRAM_URL, "com.instagram.android")));
 
         // ================= تواصل مباشر =================
+        root.addView(spacer(10));
         root.addView(sectionHead(getString(R.string.b_des_contact_title)));
-        // phone card
         root.addView(actionCard("📞", PHONE, getString(R.string.b_des_call_hint), () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + PHONE)));
             } catch (Exception e) {
-                Toast.makeText(this, getString(R.string.b_des_call_failed), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.b_des_call_failed),
+                        Toast.LENGTH_SHORT).show();
             }
         }));
-        // WhatsApp card
         root.addView(actionCard("💬", getString(R.string.b_des_whatsapp_title),
                 getString(R.string.b_des_whatsapp_hint), () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW,
                         Uri.parse("https://wa.me/201091232230")));
             } catch (Exception e) {
-                Toast.makeText(this, getString(R.string.b_des_whatsapp_failed), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.b_des_whatsapp_failed),
+                        Toast.LENGTH_SHORT).show();
             }
         }));
 
         // ================= حقائق التطبيق — footer =================
-        root.addView(spacer(20));
+        root.addView(spacer(18));
         LinearLayout facts = new LinearLayout(this);
         facts.setOrientation(LinearLayout.VERTICAL);
         facts.setGravity(Gravity.CENTER_HORIZONTAL);
         GradientDrawable fg = new GradientDrawable();
-        fg.setColor(0xE6121C33);
+        fg.setColor(Night.cardBg(this)); // v7.1: paper in day, panel in night
         fg.setCornerRadius(dp(20));
         fg.setStroke(dp(1), 0xFF2A3A5C);
         facts.setBackground(fg);
@@ -177,10 +185,40 @@ public class DesignerActivity extends Activity {
         verLine.setPadding(0, dp(6), 0, 0);
         facts.addView(verLine);
         root.addView(facts);
-        root.addView(spacer(10));
-        sub(getString(R.string.b_des_copyright), 11, 0xFF5A6B85);
 
+        // v7.1 fix: the copyright line was built but never attached in v6.3
+        TextView copy = sub(getString(R.string.b_des_copyright), 11, 0xFF5A6B85);
+        copy.setPadding(0, dp(10), 0, 0);
+        root.addView(copy);
+
+        setContentView(page);
+        Night.apply(this); // v7.1: day/night + Cairo pass
+        // v6.0.1: dock indices grew with the Status tab — designer is index 5
+        Neon.dock(this, 5, () -> {
+            Intent i = new Intent(this, MainActivity.class)
+                    .putExtra("ny_go", "1")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        });
         Neon.stagger(root);
+    }
+
+    /** v7.1: graceful repair screen instead of a process kill. */
+    private void fallback() {
+        try {
+            LinearLayout f = new LinearLayout(this);
+            f.setOrientation(LinearLayout.VERTICAL);
+            f.setGravity(Gravity.CENTER);
+            f.setBackgroundColor(Night.pageBg(this));
+            TextView t = new TextView(this);
+            t.setText(getString(R.string.b_lib_crash_title));
+            t.setTextColor(Neon.TXT);
+            t.setTextSize(16);
+            t.setGravity(Gravity.CENTER);
+            f.addView(t);
+            setContentView(f);
+            Night.apply(this);
+        } catch (Throwable ignored) {}
     }
 
     /** Opens a social profile: its own app first, browser as the fallback. */
@@ -192,16 +230,17 @@ public class DesignerActivity extends Activity {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
             } catch (Exception e2) {
-                Toast.makeText(this, getString(R.string.b_des_open_failed), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.b_des_open_failed),
+                        Toast.LENGTH_SHORT).show();
             }
         }
     }
 
-    /** v6.3: a colored section header — small capsule + neon text. */
-    private LinearLayout sectionHead(String label) {
+    /** v7.1: centered section header — glowing tick + label, both centered. */
+    private View sectionHead(String label) {
         LinearLayout h = new LinearLayout(this);
         h.setOrientation(LinearLayout.HORIZONTAL);
-        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setGravity(Gravity.CENTER);
         View tick = new View(this);
         GradientDrawable tg = new GradientDrawable();
         tg.setCornerRadius(dp(2));
@@ -213,27 +252,27 @@ public class DesignerActivity extends Activity {
         h.addView(tick);
         TextView t = new TextView(this);
         t.setText(label);
-        t.setTextColor(0xFFBFD3FF);
+        t.setTextColor(Neon.TXT);
         t.setTextSize(14);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         h.addView(t);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.topMargin = dp(4);
-        hlp.bottomMargin = dp(10);
+        hlp.topMargin = dp(6);
+        hlp.bottomMargin = dp(12);
         h.setLayoutParams(hlp);
         return h;
     }
 
-    /** v6.3 social row: brand-tinted glass, icon tile, handle + hint, arrow. */
+    /** v7.1 social row: brand-tinted glass, centered content, brand arrow. */
     private LinearLayout socialCard(String emoji, String title, String handle,
-                                    String hint, int tintColor, int brandColor,
-                                    Runnable action) {
+                                    String hint, int brandColor, Runnable action) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(tintColor);
+        g.setColor(brandColor); // hairline tint of the brand (dark enough on paper)
+        g.setAlpha(0x26);
         g.setCornerRadius(dp(18));
         g.setStroke(dp(1), brandColor);
         c.setBackground(g);
@@ -249,7 +288,8 @@ public class DesignerActivity extends Activity {
         tile.setGravity(Gravity.CENTER);
         GradientDrawable tg = new GradientDrawable();
         tg.setCornerRadius(dp(14));
-        tg.setColor(0x24FFFFFF);
+        tg.setColor(brandColor);
+        tg.setAlpha(0x30);
         tg.setStroke(dp(1), brandColor);
         tile.setBackground(tg);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(46), dp(46));
@@ -258,27 +298,30 @@ public class DesignerActivity extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        clp.leftMargin = dp(14);
         col.setLayoutParams(clp);
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextColor(Color.WHITE);
+        t.setTextColor(Neon.TXT);
         t.setTextSize(15);
         t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
         col.addView(t);
         TextView hd = new TextView(this);
         hd.setText(handle);
         hd.setTextColor(brandColor);
         hd.setTextSize(13);
         hd.setTypeface(Typeface.DEFAULT_BOLD);
+        hd.setGravity(Gravity.CENTER);
         hd.setPadding(0, dp(2), 0, 0);
         col.addView(hd);
         TextView h = new TextView(this);
         h.setText(hint);
-        h.setTextColor(0xFF8FA3BF);
+        h.setTextColor(Neon.DIM);
         h.setTextSize(10.5f);
+        h.setGravity(Gravity.CENTER);
         h.setPadding(0, dp(2), 0, 0);
         col.addView(h);
         c.addView(col);
@@ -298,7 +341,7 @@ public class DesignerActivity extends Activity {
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xF0141E38);
+        g.setColor(Night.cardBg(this)); // v7.1: day-safe body
         g.setCornerRadius(dp(18));
         g.setStroke(dp(1), 0xFF2A3A5C);
         c.setBackground(g);
@@ -311,44 +354,38 @@ public class DesignerActivity extends Activity {
         TextView e = new TextView(this);
         e.setText(emoji);
         e.setTextSize(24);
+        e.setGravity(Gravity.CENTER);
         c.addView(e);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        clp.leftMargin = dp(14);
         col.setLayoutParams(clp);
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextColor(Color.WHITE);
+        t.setTextColor(Neon.TXT);
         t.setTextSize(15);
         t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
         col.addView(t);
         TextView h = new TextView(this);
         h.setText(hint);
-        h.setTextColor(0xFF8FA3BF);
+        h.setTextColor(Neon.DIM);
         h.setTextSize(11);
+        h.setGravity(Gravity.CENTER);
         col.addView(h);
         c.addView(col);
 
         TextView arrow = new TextView(this);
         arrow.setText("‹");
-        arrow.setTextColor(0xFF9FC2FF);
+        arrow.setTextColor(Neon.CYAN);
         arrow.setTextSize(20);
         c.addView(arrow);
         c.setOnClickListener(v -> action.run());
         Neon.press(c);
         return c;
-    }
-
-    private TextView title(String s, int size) {
-        GlitchText t = new GlitchText(this);
-        t.setText(s);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(size);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
     }
 
     private TextView sub(String s, int size, int color) {
@@ -360,21 +397,17 @@ public class DesignerActivity extends Activity {
         return t;
     }
 
-    private TextView spacer(int h) {
+    private View spacer(int hgt) {
         TextView t = new TextView(this);
         t.setText(" ");
         t.setTextSize(1);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(h));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(hgt));
         t.setLayoutParams(lp);
         return t;
     }
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-
-    private static class ScrollView extends android.widget.ScrollView {
-        ScrollView(Activity a) { super(a); }
     }
 }
