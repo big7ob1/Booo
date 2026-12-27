@@ -143,7 +143,7 @@
     <string name="c_set_rules_title">OTA smart rules engine</string>
     <string name="c_set_rules_hint">Platform rules (mirrors, tokens, endpoints) stream from the cloud and apply instantly — a broken platform is fixed without an app update</string>
     <string name="c_set_rules_btn">Update rules now</string>
-    <string name="c_set_rules_status">Rules: v%1$d (%2$s) · %3$s</string>
+    <string name="c_set_rules_status">Rules: v%1$s (%2$s) · %3$s</string>
     <string name="c_set_rules_stats">Chain health (session): %1$s</string>
     <string name="c_set_dedup_label">Visual duplicate guard</string>
     <string name="c_set_dedup_hint">Every download\'s first-frame fingerprint is checked against the library — the same clip is caught no matter the quality</string>
@@ -154,4 +154,14 @@
     <string name="c_set_prio_hint">A fresh paste from the bubble or the core jumps ahead of the queue</string>
     <string name="c_set_prio_on">Priority</string>
     <string name="c_set_prio_off">In order</string>
+    <string name="b_main_upd_available">New update v%1$s available — tap here ⬆</string>
+    <string name="b_main_upd_title">Update v%1$s ready</string>
+    <string name="b_main_upd_body">Version %1$s (build %2$s) is ready to download and install right here — no Settings needed.</string>
+    <string name="b_main_upd_go">Download and install</string>
+    <string name="b_main_upd_later">Later</string>
+    <string name="b_main_upd_toast">New update v%1$s — tap the version badge below to install</string>
+    <string name="b_main_upd_prog">Downloading update… %1$d%%</string>
+    <string name="b_main_upd_prog_mb">Downloading update… %1$d MB</string>
+    <string name="b_main_upd_fail">Update download failed — try again later</string>
+    <string name="b_main_upd_ready">Downloaded and verified — opening the system installer…</string>
 </resources>
