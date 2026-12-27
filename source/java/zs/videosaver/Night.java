@@ -88,9 +88,40 @@ public final class Night {
                 root.setBackgroundResource(day
                         ? R.drawable.bg_deep_day : R.drawable.bg_deep_v4);
                 if (day) restyle(root, a);
+                Neon.applyCairo(root); // v7.1: Cairo on every view built by now
             }
             lightStatusBar(a, isDay(a));
         } catch (Exception ignored) {}
+    }
+
+    /** v7.1: re-ink views built AFTER the boot pass (dynamic rows, live lists). */
+    public static void reink(Activity a) {
+        try {
+            if (!isDay(a)) return;
+            ViewGroup content = a.findViewById(android.R.id.content);
+            if (content == null || content.getChildCount() == 0) return;
+            View root = content.getChildAt(0);
+            if (root != null) {
+                restyle(root, a);
+                Neon.applyCairo(root);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Text/hint colors: unmapped LIGHT inks on paper are the white-on-white
+     *  bug — any bright unmapped color now folds into the slate ink. */
+    private static int mapText(int color) {
+        int m = DAY_MAP.get(color, Integer.MIN_VALUE);
+        if (m != Integer.MIN_VALUE) return m;
+        float lum = luminance(color | 0xFF000000);
+        if (lum > 0.72f) {
+            // mix the bright ink 78% toward slate so it reads on paper
+            int r = Math.round(Color.red(color) * 0.22f + 0x16 * 0.78f);
+            int g = Math.round(Color.green(color) * 0.22f + 0x21 * 0.78f);
+            int b = Math.round(Color.blue(color) * 0.22f + 0x3B * 0.78f);
+            return 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+        return color;
     }
 
     private static void lightStatusBar(Activity a, boolean day) {
@@ -294,10 +325,10 @@ public final class Night {
             TextView t = (TextView) v;
             if (!onColorful(v)) {
                 int tc = t.getCurrentTextColor();
-                int mc = map(tc);
+                int mc = mapText(tc);
                 if (mc != tc) t.setTextColor(mc);
                 int hc = t.getCurrentHintTextColor();
-                int mh = map(hc);
+                int mh = mapText(hc);
                 if (mh != hc) t.setHintTextColor(mh);
             }
         }
