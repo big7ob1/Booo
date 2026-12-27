@@ -65,7 +65,7 @@ public class DownloadCenterActivity extends Activity {
         Neon.boot(this);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Neon.BG0);
+        root.setBackgroundColor(Night.pageBg(this)); // v7.1: follows day/night
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -140,6 +140,7 @@ public class DownloadCenterActivity extends Activity {
         col.addView(clear);
 
         setContentView(root);
+        Night.apply(this); // v7.1: day/night transform reaches the center
         Neon.stagger(list);
     }
 
@@ -196,6 +197,7 @@ public class DownloadCenterActivity extends Activity {
                 return;
             }
             for (TaskDB.Row r : all) list.addView(row(r));
+            Night.reink(this); // v7.1: rows rebuilt live — re-ink every pass
         } catch (Exception ignored) {}
     }
 
