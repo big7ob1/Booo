@@ -260,4 +260,7 @@
     <string name="c_cloud_testing">Testing the connection…</string>
     <string name="c_cloud_ok">Connection healthy — the cloud is ready ✅</string>
     <string name="c_cloud_fail">Could not reach the server — check the URL/token or the service</string>
+    <string name="b_lib_crash_title">Let’s fix this screen 🛠️</string>
+    <string name="b_lib_crash_msg">Unexpected error: %1$s — try “Retry”; if it persists, open Settings → Diagnostics and send the report</string>
+    <string name="b_lib_crash_retry">Retry</string>
 </resources>
