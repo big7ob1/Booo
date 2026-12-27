@@ -87,11 +87,37 @@ public final class Neon {
     /** Short HUD tick (API 26+, silently skipped below). */
     public static void haptic(View v) {
         try {
+            if (v.getContext().getSharedPreferences(OverlayService.PREFS,
+                    android.content.Context.MODE_PRIVATE).getInt("haptic", 1) != 1) return;
             if (Build.VERSION.SDK_INT >= 26) {
                 Vibrator vm = (Vibrator) v.getContext().getSystemService(Context.VIBRATOR_SERVICE);
                 if (vm != null) vm.vibrate(VibrationEffect.createOneShot(10, 26));
             }
         } catch (Exception ignored) {}
+    }
+
+    /** v6.7: privacy shield — block screenshots & recents preview while on. */
+    public static void applySecure(Activity a) {
+        try {
+            boolean on = a.getSharedPreferences(OverlayService.PREFS,
+                    a.MODE_PRIVATE).getInt("secure_on", 0) == 1;
+            if (on) a.getWindow().addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            else a.getWindow().clearFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        } catch (Exception ignored) {}
+    }
+
+    /** v6.7: shared SHA-256 (PIN hashing) — one source of truth. */
+    public static String sha256Hex(String s) {
+        try {
+            java.security.MessageDigest md =
+                    java.security.MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(s.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) { return ""; }
     }
 
     /** Forward navigation with the neon slide/fade pair. */
