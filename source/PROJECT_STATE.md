@@ -20,7 +20,7 @@
 
 | البند | القيمة |
 |---|---|
-| النسخة المنشورة | **v7.0 — versionCode 36 (Aurora Ultra / HyperDownload 3.0)** |
+| النسخة المنشورة | **v7.1 — versionCode 37 (استقرار الواجهة + كايرو + إصلاحات المستخدم)** |
 | تاريخ النشر | 2026-12-25 |
 | عدد ملفات java | 31 (29 + Night + PlayerActivity) |
 | مكان المصدر | `/home/z/my-project/apps/VideoSaver/` |
