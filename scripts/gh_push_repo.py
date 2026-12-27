@@ -31,13 +31,8 @@ TOKEN_FILE = ROOT / "apps" / "boooo-updates" / ".gh_token"
 API = "https://api.github.com"
 OWNER, REPO, BRANCH = "big7ob1", "Booo", "main"
 
-VERSION_CODE, VERSION_NAME = 37, "7.1"
-CHANGELOG = ("v7.1 — إصلاحات تجربة الاستخدام: صفحة ملفاتي ما عادش يخرج من التطبيق "
-             "أبدًا — أي خطأ غير متوقع بيطلع شاشة إصلاح أنيقة بدل إغلاق مفاجئ. "
-             "خط Cairo الرسمي على كل الشاشات والقوائم، صفحة المصمم بإعادة تصميم "
-             "كاملة (توسيط، هيكلة أنظف، ألوان تتبع الوضع النهاري)، وإصلاح شامل "
-             "لكل الكلمات اللي كانت بتختفي في الوضع النهاري (الأبيض على الأبيض) "
-             "مع إعادة تلوين تلقائية لأي صف بيتحدث لحظيًا. ")
+VERSION_CODE, VERSION_NAME = 38, "7.1.1"
+CHANGELOG = ("v7.1.1 — سبب انهيار «ملفاتي» اتصلح جذريًا بعد وصول تقرير العطل: ScrollView ممنوع يستضيف طفلين مباشرين، وشبكة المصغرات كانت بتتضاف كتاني. الإصلاح في حاوية واحدة، ونفس نظام كايرو وإعادة التصميم وتلوين النهاري شغال زي v7.1. ")
 PUBLISHED_AT = "2026-12-27"
 SKIP_SCRIPTS = {"gh_push_repo.py", "gh_upload_updates.py", "keystore.jks"}
 SCRIPT_UPLOADS = ["build_apk.sh", "gen_icons.py", "make_update_stage.py",
