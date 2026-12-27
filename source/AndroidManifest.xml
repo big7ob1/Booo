@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="zs.videosaver"
-    android:versionCode="35"
-    android:versionName="6.7">
+    android:versionCode="36"
+    android:versionName="7.0">
 
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -47,6 +47,10 @@
 
         <activity
             android:name=".StatusStudioActivity"
+            android:exported="false"/>
+
+        <activity
+            android:name=".DownloadCenterActivity"
             android:exported="false"/>
 
         <activity
