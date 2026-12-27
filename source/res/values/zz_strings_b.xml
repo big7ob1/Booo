@@ -146,7 +146,7 @@
     <string name="c_set_rules_title">محرك القواعد الذكي OTA</string>
     <string name="c_set_rules_hint">قواعد المنصات (المرايا والتوكينز والعناوين) بتنزل من السحابة وتتطبق فورًا — منصة اتكسرت بتنصلح بدون تحديث التطبيق</string>
     <string name="c_set_rules_btn">تحديث القواعد الآن</string>
-    <string name="c_set_rules_status">القواعد: v%1$d (%2$s) · %3$s</string>
+    <string name="c_set_rules_status">القواعد: v%1$s (%2$s) · %3$s</string>
     <string name="c_set_rules_stats">صحة السلاسل (الجلسة): %1$s</string>
     <string name="c_set_dedup_label">منع التكرار البصري</string>
     <string name="c_set_dedup_hint">بصمة الإطار الأول لكل تنزيل بتتقارن بالمكتبة — نفس المقطع يتكشف مهما اختلفت الجودة</string>
@@ -157,4 +157,14 @@
     <string name="c_set_prio_hint">اللزق من الفقاعة أو القلب بيقفز فوق باقي الطابور</string>
     <string name="c_set_prio_on">أولوية</string>
     <string name="c_set_prio_off">بالترتيب</string>
+    <string name="b_main_upd_available">تحديث جديد v%1$s متاح — دوس هنا ⬆</string>
+    <string name="b_main_upd_title">تحديث v%1$s جاهز</string>
+    <string name="b_main_upd_body">نسخة %1$s (بناء %2$s) جاهزة للتنزيل والتثبيت من هنا مباشرة — من غير الإعدادات.</string>
+    <string name="b_main_upd_go">تنزيل وتثبيت</string>
+    <string name="b_main_upd_later">لاحقًا</string>
+    <string name="b_main_upd_toast">في تحديث جديد v%1$s — دوس على رقم النسخة تحت للتثبيت</string>
+    <string name="b_main_upd_prog">جاري تنزيل التحديث… %1$d٪</string>
+    <string name="b_main_upd_prog_mb">جاري تنزيل التحديث… %1$d MB</string>
+    <string name="b_main_upd_fail">فشل تنزيل التحديث — هتحتاج تحمّله تاني، جرب بعد شوية</string>
+    <string name="b_main_upd_ready">تم التنزيل والتحقق — فتح مثبت النظام…</string>
 </resources>
