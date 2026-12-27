@@ -266,4 +266,5 @@
     <string name="b_lib_crash_title">عايزين نصلّح الصفحة دي 🛠️</string>
     <string name="b_lib_crash_msg">حصل خطأ غير متوقع: %1$s — جرّب «إعادة المحاولة»، ولو استمر افتح الإعدادات ← تشخيص وإرسال التقرير</string>
     <string name="b_lib_crash_retry">إعادة المحاولة</string>
+    <string name="b_brw_dl_started_stay">التحميل بدأ في الخلفية 🚀 كمّل تصفح عادي — التقدمة في شريط الإشعارات وملفاتي</string>
 </resources>
