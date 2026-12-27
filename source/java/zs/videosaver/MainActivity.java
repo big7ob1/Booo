@@ -142,6 +142,12 @@ public class MainActivity extends Activity {
         Button btnStopBubble = findViewById(R.id.btnStopBubble);
 
         btnDownload.setOnClickListener(v -> startFromMain());
+        // v7.0: Aurora Download Center (real engine states, §12)
+        android.widget.TextView btnCenter = findViewById(R.id.btnCenter);
+        if (btnCenter != null) btnCenter.setOnClickListener(v -> {
+            Neon.haptic(v);
+            Neon.go(this, new Intent(this, DownloadCenterActivity.class));
+        });
         findViewById(R.id.btnAudio).setOnClickListener(v -> startAudioFromMain());
         findViewById(R.id.btnClearHist).setOnClickListener(v -> clearHistory());
         findViewById(R.id.btnSearchHist).setOnClickListener(v -> searchHistory());
