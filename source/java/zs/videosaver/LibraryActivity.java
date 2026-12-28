@@ -75,6 +75,8 @@ public class LibraryActivity extends Activity {
     private android.widget.GridLayout grid;
     private java.util.concurrent.ExecutorService thumbPool;
     private android.util.LruCache<String, android.graphics.Bitmap> thumbs;
+    // v7.1.3: live refresh — a background download finishing pings the library
+    private android.content.BroadcastReceiver libRx;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -86,6 +88,26 @@ public class LibraryActivity extends Activity {
         } catch (Throwable e) {
             App.noteCrash(this, e);
             fallback(e);
+        }
+        // v7.1.3: every successful save (MediaStore, SAF or engine) fires
+        // ACTION_LIB_CHANGED — the list updates the second the file lands,
+        // even while the download ran in the background
+        libRx = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                if (llList == null) return;
+                try {
+                    refresh();
+                } catch (Throwable e) {
+                    App.noteCrash(LibraryActivity.this, e);
+                }
+            }
+        };
+        android.content.IntentFilter lf = new android.content.IntentFilter(
+                DownloadService.ACTION_LIB_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(libRx, lf, android.content.Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(libRx, lf);
         }
     }
 
@@ -938,6 +960,10 @@ public class LibraryActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (libRx != null) {
+            try { unregisterReceiver(libRx); } catch (Exception ignored) {}
+            libRx = null;
+        }
         if (thumbPool != null) thumbPool.shutdownNow();
         super.onDestroy();
     }
