@@ -77,6 +77,10 @@ public class LibraryActivity extends Activity {
     private android.util.LruCache<String, android.graphics.Bitmap> thumbs;
     // v7.1.3: live refresh — a background download finishing pings the library
     private android.content.BroadcastReceiver libRx;
+    // v7.1.4: MediaStore/SAF loading left the UI thread (big libraries no
+    // longer jank the screen) — a generation counter drops stale loads
+    private java.util.concurrent.ExecutorService loadPool;
+    private int loadSeq = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -470,36 +474,74 @@ public class LibraryActivity extends Activity {
         } catch (Throwable e) {
             // v7.1: never die here — surface the error inline instead
             App.noteCrash(this, e);
-            if (llList != null) {
-                llList.removeAllViews();
-                TextView err = new TextView(this);
-                String s = String.valueOf(e);
-                err.setText(getString(R.string.b_lib_crash_msg,
-                        s.length() > 120 ? s.substring(0, 120) : s));
-                err.setTextColor(Neon.DIM);
-                err.setTextSize(12);
-                err.setPadding(dp(16), dp(24), dp(16), 0);
-                err.setGravity(android.view.Gravity.CENTER);
-                llList.addView(err);
-            }
+            showCrashInline(e);
         }
     }
 
     // ================= data gathering =================
 
+    /** v7.1: inline repair message instead of dying — shared by onResume + async load. */
+    private void showCrashInline(Throwable e) {
+        try {
+            if (llList == null) return;
+            llList.removeAllViews();
+            TextView err = new TextView(this);
+            String s = String.valueOf(e);
+            err.setText(getString(R.string.b_lib_crash_msg,
+                    s.length() > 120 ? s.substring(0, 120) : s));
+            err.setTextColor(Neon.DIM);
+            err.setTextSize(12);
+            err.setPadding(dp(16), dp(24), dp(16), 0);
+            err.setGravity(android.view.Gravity.CENTER);
+            llList.addView(err);
+        } catch (Throwable ignored) {}
+    }
+
     private void refresh() {
-        items.clear();
-        collectMediaStore(items);
-        collectSaf(items);
-        // v6.7: sort modes — 0 newest, 1 oldest, 2 name, 3 size
-        final int sm = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
-                .getInt("lib_sort", 0);
-        if (sm == 1) Collections.sort(items, (a, b) -> Long.compare(a.ts, b.ts));
-        else if (sm == 2) Collections.sort(items, (a, b) ->
-                a.name.compareToIgnoreCase(b.name));
-        else if (sm == 3) Collections.sort(items, (a, b) -> Long.compare(b.size, a.size));
-        else Collections.sort(items, (a, b) -> Long.compare(b.ts, a.ts));
-        render();
+        // v7.1.4: cursor work (MediaStore ×3 + SAF tree) runs off-thread; the
+        // UI thread only swaps the finished, sorted list into render(). A
+        // generation counter discards stale loads when ACTION_LIB_CHANGED
+        // bursts overlap, and every failure lands on the v7.1 crash net.
+        final int seq = ++loadSeq;
+        if (loadPool == null)
+            loadPool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        loadPool.execute(() -> {
+            List<MediaItem> out = new ArrayList<>();
+            Throwable err = null;
+            try {
+                collectMediaStore(out);
+                collectSaf(out);
+                // v6.7: sort modes — 0 newest, 1 oldest, 2 name, 3 size
+                int sm = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                        .getInt("lib_sort", 0);
+                if (sm == 1) Collections.sort(out, (a, b) -> Long.compare(a.ts, b.ts));
+                else if (sm == 2) Collections.sort(out, (a, b) ->
+                        a.name.compareToIgnoreCase(b.name));
+                else if (sm == 3) Collections.sort(out, (a, b) -> Long.compare(b.size, a.size));
+                else Collections.sort(out, (a, b) -> Long.compare(b.ts, a.ts));
+            } catch (Throwable e) {
+                err = e;
+            }
+            final Throwable ferr = err;
+            final List<MediaItem> fres = out;
+            runOnUiThread(() -> {
+                try {
+                    if (seq != loadSeq || isFinishing() || isDestroyed()
+                            || llList == null) return; // stale or dead
+                    if (ferr != null) {
+                        App.noteCrash(this, ferr);
+                        showCrashInline(ferr);
+                        return;
+                    }
+                    items.clear();
+                    items.addAll(fres);
+                    render();
+                } catch (Throwable e) {
+                    App.noteCrash(this, e);
+                    showCrashInline(e);
+                }
+            });
+        });
     }
 
     /** API 29+: one query per collection, filtered by the app's folder. */
@@ -965,6 +1007,7 @@ public class LibraryActivity extends Activity {
             libRx = null;
         }
         if (thumbPool != null) thumbPool.shutdownNow();
+        if (loadPool != null) loadPool.shutdownNow();
         super.onDestroy();
     }
 
