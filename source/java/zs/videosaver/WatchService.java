@@ -55,8 +55,14 @@ public class WatchService extends Service {
 
     private static PendingIntent alarmPi(Context c) {
         Intent i = new Intent(c, WatchService.class).setAction(ACTION_CHECK);
-        return PendingIntent.getService(c, PI_ALARM, i,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        // v7.1.4: a foreground-service PI — the check starts startForeground()
+        // immediately, and Android 12+ forbids background service starts that
+        // don't declare it (the old getService PI could throw on deliver)
+        int fl = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 26) {
+            return PendingIntent.getForegroundService(c, PI_ALARM, i, fl);
+        }
+        return PendingIntent.getService(c, PI_ALARM, i, fl);
     }
 
     /** (Re)arms the next check — call after any setting change, boot, or check. */
@@ -71,7 +77,11 @@ public class WatchService extends Service {
             return;
         }
         long at = System.currentTimeMillis() + intervalMin(c) * 60_000L;
-        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        // v7.1.4 FIX: RTC_WAKEUP takes wall-clock millis. The old call passed
+        // currentTimeMillis() into ELAPSED_REALTIME_WAKEUP (a since-boot base),
+        // so the alarm landed decades out — background checks silently died
+        // after the first one. Verified defect from the Phase-3 audit.
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
 
     /** Immediate manual check («افحص الآن»). */
