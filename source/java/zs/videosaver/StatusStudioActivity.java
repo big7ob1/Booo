@@ -768,25 +768,42 @@ public class StatusStudioActivity extends Activity {
         return t;
     }
 
-    /** Saves originals (bytes untouched) to the chosen folder or MediaStore. */
+    /** v7.1.4: copies run on the scan pool — big status videos never freeze
+     *  the UI thread (ANR risk on multi-select). Toasts/render marshal back
+     *  through the UI handler with real aggregated results. */
     private void saveMany(List<StatusStore.Item> list) {
-        int ok = 0;
-        for (StatusStore.Item it : list) {
-            try {
-                saveOne(it, "BooooStatus_");
-                StatusStore.markSaved(this, it.name);
-                ok++;
-            } catch (Exception e) {
-                Toast.makeText(this, getString(R.string.c_st_err, e.getMessage() == null
-                        ? "?" : e.getMessage()), Toast.LENGTH_SHORT).show();
-            }
-        }
-        if (ok > 0) {
-            Toast.makeText(this, getString(R.string.c_st_ok, String.valueOf(ok)),
-                    Toast.LENGTH_SHORT).show();
-            StatusStore.storeUnseen(this, StatusStore.unseenCount(this, items));
-            render();
-        }
+        if (list == null || list.isEmpty()) return;
+        try {
+            scanPool.execute(() -> {
+                int ok = 0;
+                String firstErr = null;
+                for (StatusStore.Item it : list) {
+                    try {
+                        saveOne(it, "BooooStatus_");
+                        StatusStore.markSaved(this, it.name);
+                        ok++;
+                    } catch (Exception e) {
+                        if (firstErr == null) {
+                            firstErr = e.getMessage() == null ? "?" : e.getMessage();
+                        }
+                    }
+                }
+                final int n = ok;
+                final String err = firstErr;
+                ui.post(() -> {
+                    if (n > 0) {
+                        Toast.makeText(this, getString(R.string.c_st_ok,
+                                String.valueOf(n)), Toast.LENGTH_SHORT).show();
+                        StatusStore.storeUnseen(this, StatusStore.unseenCount(this, items));
+                        render();
+                    }
+                    if (err != null && n < list.size()) {
+                        Toast.makeText(this, getString(R.string.c_st_err, err),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
+        } catch (Exception ignored) { /* pool shut down — activity leaving */ }
     }
 
     /** v6.2: one silent copy — the shared engine of saveMany + auto-save. */
@@ -900,8 +917,12 @@ public class StatusStudioActivity extends Activity {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri tree = data.getData();
         try {
+            // v7.1.4: persist BOTH grant halves — the save destination is
+            // written via createDocument, which needs the WRITE side alive
+            // after process death, not just READ
             getContentResolver().takePersistableUriPermission(tree,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (Exception ignored) {}
         if (requestCode == REQ_WA || requestCode == REQ_W4B) {
             StatusStore.setTreeUri(this, requestCode == REQ_WA ? "st_tree_wa" : "st_tree_w4b", tree);
