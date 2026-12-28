@@ -152,6 +152,14 @@ public class DownloadService extends Service {
         volatile String engResult = null; // done|failed|expired|cancelled
         volatile String engMsg = null;
         long engT0 = 0;
+        // v7.1.4 DASH merge: when the plan carries a separate audio track the
+        // video is staged here instead of being published at once, so the
+        // muxer can produce ONE complete file (fallback: honest sidecar).
+        volatile boolean deferPublish = false;
+        volatile File stagedVideo = null;
+        volatile File stagedAudio = null;
+        // v7.1.4: where the last publish ACTUALLY went (honest «where» text)
+        volatile boolean lastSaf = false;
 
         ActiveJob(int slot, String url, String direct, String ref, boolean audio) {
             this.slot = slot;
@@ -235,6 +243,22 @@ public class DownloadService extends Service {
     }
 
     private volatile boolean capsLoaded = false;
+    /** v7.1.4: set by the publish paths — did the file actually land in the
+     *  user-chosen SAF folder, or did that fail and fall back? */
+    private volatile boolean lastPublishSaf = false;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        maybeRestoreCaps();
+        // v7.1.4: a queue that survived a process kill resumes as soon as the
+        // service comes back to life — even without a fresh paste
+        restoreQueue();
+        if (!QUEUE.isEmpty()) {
+            startAsForeground();
+            ensureDispatcher();
+        }
+    }
 
     /** v7.0: restore the capability registry snapshot once per process. */
     private void maybeRestoreCaps() {
@@ -731,6 +755,19 @@ public class DownloadService extends Service {
     private void runJob(ActiveJob j) {
         Extractors.applyPrefs(this); // pace / watermark / filename settings live here
         j.plat = LinkDetector.detect(j.url).name();
+        j.srcUrl = j.url; // v7.1.4: the page URL is the referer for manifest/segment fetches
+        // v3.5 + v7.1.4: keep the CPU awake for the WHOLE job — engine and
+        // legacy alike. The acquire used to sit below the engine gate, so
+        // screen-off Doze could throttle engine (parallel-chunk) downloads.
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) {
+                j.wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                        "Boooo:dl" + j.slot);
+                j.wl.setReferenceCounted(false);
+                j.wl.acquire(30 * 60 * 1000L);
+            }
+        } catch (Exception ignored) {}
         // ================= v7.0 HyperDownload gate (§3B) =================
         if (j.direct == null || j.direct.length() == 0) {
             try {
@@ -781,17 +818,6 @@ public class DownloadService extends Service {
             }
         }
         j.srcUrl = j.url;
-        // v3.5: keep the CPU awake for the whole download — screen-off Doze
-        // used to throttle long saves on battery-saver devices
-        try {
-            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-            if (pm != null) {
-                j.wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,
-                        "Boooo:dl" + j.slot);
-                j.wl.setReferenceCounted(false);
-                j.wl.acquire(30 * 60 * 1000L);
-            }
-        } catch (Exception ignored) {}
         try {
             enforceNetworkPref();
             enforceSpaceGuard();
@@ -1003,6 +1029,9 @@ public class DownloadService extends Service {
         }
         if (head[0] == 'I' && head[1] == 'D' && head[2] == '3') return "mp3";
         if ((head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0 && head.length > 1024) return "mp3";
+        // v7.1.4: MPEG-TS — 0x47 sync byte at 0 and at packet 188
+        if ((head[0] & 0xFF) == 0x47 && head.length > 188
+                && (head[188] & 0xFF) == 0x47) return "ts";
         String low = new String(head, 0, Math.min(head.length, 2048),
                 java.nio.charset.StandardCharsets.UTF_8).toLowerCase();
         if (low.contains("<!doctype html") || low.contains("<html")) return "html";
@@ -1018,6 +1047,7 @@ public class DownloadService extends Service {
             case "gif": return ".gif";
             case "m4a": return ".m4a";
             case "mp3": return ".mp3";
+            case "ts": return ".ts";
             default: return ".mp4";
         }
     }
@@ -1030,6 +1060,7 @@ public class DownloadService extends Service {
             case "gif": return "image/gif";
             case "m4a": return "audio/mp4";
             case "mp3": return "audio/mpeg";
+            case "ts": return "video/mp2t";
             default: return "video/mp4";
         }
     }
@@ -1049,9 +1080,11 @@ public class DownloadService extends Service {
 
     private String doneText(ActiveJob j) {
         // v7.1.3: the notice names WHERE the file lives — no more hunting
-        // between the Studio, ملفاتي and the gallery after a download
-        boolean saf = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
-                .getString("saf_tree", "").length() > 0;
+        // between the Studio, ملفاتي and the gallery after a download.
+        // v7.1.4: it names the REAL destination of the last publish — a
+        // SAF fallback (permission revoked, disk error) can no longer
+        // claim the user's chosen folder.
+        boolean saf = j.lastSaf;
         return getString(R.string.c_dls_done, j.kindLabel, fmtMB(j.savedBytes))
                 + (j.savedCount > 1 ? getString(R.string.c_dls_done_multi, String.valueOf(j.savedCount)) : "")
                 + getString(saf ? R.string.c_dls_done_where_saf : R.string.c_dls_done_where);
@@ -1191,35 +1224,158 @@ public class DownloadService extends Service {
         };
     }
 
-    private SegFetch.Listener audioListener(ActiveJob j, File af) {
-        return new SegFetch.Listener() {
-            @Override public void onSegment(int idx, int total, long bytes) {}
-
-            @Override public void onState(String s) {}
-
-            @Override public void onDone(File f) {
-                try {
-                    Uri u = publishEngineFile(f, af.getName(), "audio/mp4");
-                    if (u != null) {
-                        pingLibrary();
-                        android.widget.Toast.makeText(DownloadService.this,
-                                getString(R.string.b_dc_audio_saved),
-                                android.widget.Toast.LENGTH_SHORT).show();
-                    }
-                    f.delete();
-                } catch (Exception ignored) {}
-            }
-
-            @Override public void onFail(int cls, String message) {}
-        };
-    }
+    /** v7.1.4: superseded by audioStageListener + finishDash (the merge owns
+     *  the audio publish now). */
 
     private boolean ctlPaused(long taskId) {
         ChunkedTransfer.Control c = chunkCtl.get(taskId);
         return c != null && c.pause.get();
     }
 
+    /** v7.1.4: DASH side-audio staging — the merger (or the sidecar fallback)
+     *  decides the publish; nothing lands here. */
+    private SegFetch.Listener audioStageListener(ActiveJob j) {
+        return new SegFetch.Listener() {
+            @Override public void onSegment(int idx, int total, long bytes) {}
+
+            @Override public void onState(String s) {
+                if ("cancelled".equals(s)) j.engResult = "cancelled";
+            }
+
+            @Override public void onDone(File f) { j.stagedAudio = f; }
+
+            @Override public void onFail(int cls, String message) {
+                // the audio side is optional — the video still publishes,
+                // nothing is silently dropped because nothing was saved
+            }
+        };
+    }
+
+    /** v7.1.4: publish the DASH result — merged video+audio first, the
+     *  previous sidecar behavior only when the muxer cannot run. */
+    private void finishDash(ActiveJob j, String fname, String mode) {
+        File vf = j.stagedVideo;
+        j.stagedVideo = null;
+        File af = j.stagedAudio;
+        j.stagedAudio = null;
+        if (j.cancelled || "cancelled".equals(j.engResult)) {
+            if (vf != null) vf.delete();
+            if (af != null) af.delete();
+            return; // runJob marks the task cancelled
+        }
+        if (vf == null || !vf.exists() || vf.length() == 0) return; // failed — handled
+        j.deferPublish = false; // publish decisions are explicit from here on
+        if (af != null && af.exists() && af.length() > 4096) {
+            try {
+                File merged = muxAv(vf, af);
+                if (merged != null && merged.length() > 4096
+                        && classifyBytes(readHead(merged)).equals("mp4")) {
+                    File mf = merged;
+                    enginePublish(j, mf, ensureExt(fname, ".mp4"), mode);
+                    vf.delete();
+                    af.delete();
+                    if (!"done".equals(j.engResult)) mf.delete(); // failed publish — no temp litter
+                    return; // success: enginePublish already consumed the merged temp
+                }
+                if (merged != null) merged.delete();
+            } catch (Exception me) { /* fall through to the honest sidecar */ }
+        }
+        // fallback — the §6 honesty contract: the video publishes and the
+        // audio is saved alongside instead of being silently dropped
+        enginePublish(j, vf, fname, mode);
+        if (af != null && af.exists() && af.length() > 4096) {
+            try {
+                Uri u = publishEngineFile(af, ensureExt(fname, ".m4a"), "audio/mp4");
+                if (u != null) {
+                    pingLibrary();
+                    // v7.1.4: the sidecar audio gets its own done row — the
+                    // Download Center remembers it after the service dies too
+                    try {
+                        long tid = TaskDB.insert(this, j.url,
+                                j.srcUrl != null ? j.srcUrl : j.url, j.plat,
+                                mode, ensureExt(fname, ".m4a"), "audio/mp4",
+                                af.length(), u.toString(), 0);
+                        TaskDB.progress(this, tid, af.length(), af.length());
+                        TaskDB.state(this, tid, TaskDB.S_DONE, null);
+                    } catch (Exception ignored) {}
+                    android.widget.Toast.makeText(this,
+                            getString(R.string.b_dc_audio_saved),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }
+            } catch (Exception ignored) {}
+        }
+        vf.delete();
+        if (af != null) af.delete();
+    }
+
+    /** v7.1.4: real A/V merge — both tracks copied untouched into one
+     *  progressive MP4 via MediaMuxer. */
+    private File muxAv(File videoF, File audioF) throws Exception {
+        android.media.MediaExtractor vp = new android.media.MediaExtractor();
+        android.media.MediaExtractor ap = new android.media.MediaExtractor();
+        try {
+            vp.setDataSource(videoF.getAbsolutePath());
+            ap.setDataSource(audioF.getAbsolutePath());
+            android.media.MediaFormat vf = trackFormat(vp, "video/");
+            android.media.MediaFormat af = trackFormat(ap, "audio/");
+            if (vf == null || af == null) {
+                throw new Exception(getString(R.string.c_dls_mux_fail));
+            }
+            File out = new File(videoF.getAbsolutePath() + ".mux");
+            android.media.MediaMuxer mux = new android.media.MediaMuxer(
+                    out.getAbsolutePath(),
+                    android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            try {
+                int vIdx = mux.addTrack(vf);
+                int aIdx = mux.addTrack(af);
+                mux.start();
+                boolean any = copyTrack(videoF.getAbsolutePath(), "video/", vIdx, mux);
+                copyTrack(audioF.getAbsolutePath(), "audio/", aIdx, mux);
+                if (!any) throw new Exception(getString(R.string.c_dls_mux_fail));
+                return out;
+            } finally {
+                try { mux.stop(); } catch (Exception ignored) {}
+                try { mux.release(); } catch (Exception ignored) {}
+            }
+        } finally {
+            try { vp.release(); } catch (Exception ignored) {}
+            try { ap.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    private android.media.MediaFormat trackFormat(android.media.MediaExtractor ex,
+            String prefix) {
+        for (int i = 0; i < ex.getTrackCount(); i++) {
+            android.media.MediaFormat fmt = ex.getTrackFormat(i);
+            String mime = fmt.getString(android.media.MediaFormat.KEY_MIME);
+            if (mime != null && mime.startsWith(prefix)) return fmt;
+        }
+        return null;
+    }
+
+    private String ensureExt(String n, String ext) {
+        String low = n == null ? "" : n.toLowerCase();
+        if (low.endsWith(ext)) return n;
+        int dot = n.lastIndexOf('.');
+        return (dot > 0 ? n.substring(0, dot) : n) + ext;
+    }
+
+    /** v7.1.4: renew the 30-minute wake lock from progress callbacks — long
+     *  downloads never fall into Doze mid-transfer. */
+    private void refreshWake(ActiveJob j) {
+        try {
+            if (j.wl != null && !j.wl.isHeld()) j.wl.acquire(30 * 60 * 1000L);
+        } catch (Exception ignored) {}
+    }
+
     private void enginePublish(ActiveJob j, File f, String fname, String mode) {
+        if (j.deferPublish) {
+            // v7.1.4: staging for the DASH merger — the publish decision is
+            // finishDash's (merged file first, honest sidecar as fallback)
+            j.stagedVideo = f;
+            j.engResult = "staged";
+            return;
+        }
         File use = f;
         String name = fname;
         try {
@@ -1238,8 +1394,21 @@ public class DownloadService extends Service {
                 } catch (Exception rx) { /* keep the .ts — it may still play */ }
             }
             String mime = engineMimeFromName(name);
+            // v7.1.4: the engine path used to publish whatever the transfer
+            // produced — an HTML error page or an unknown blob could be
+            // announced as «تم التحميل». Validate the real bytes first (the
+            // legacy path has done this since v3.5); MPEG-TS stays exempt
+            // (the honest .ts fallback when the repack fails).
+            if (!name.toLowerCase().endsWith(".ts")) {
+                String kind = classifyBytes(readHead(use));
+                if (kind.equals("html") || kind.equals("unknown")) {
+                    throw new Exception(getString(kind.equals("html")
+                            ? R.string.c_dls_html : R.string.c_dls_bad_mp4));
+                }
+            }
             Uri uri = publishEngineFile(use, name, mime);
             j.lastPublished = uri;
+            j.lastSaf = lastPublishSaf;
             j.lastFname = name;
             j.savedCount++;
             j.savedBytes = use.length();
@@ -1315,9 +1484,11 @@ public class DownloadService extends Service {
                 .getString("saf_tree", "");
         if (tree.length() > 0) {
             try {
+                lastPublishSaf = true;
                 return publishSaf(f, name, mime, tree);
             } catch (Exception e) { /* fall back to the gallery */ }
         }
+        lastPublishSaf = false;
         if (Build.VERSION.SDK_INT >= 29) {
             android.content.ContentValues cv = new android.content.ContentValues();
             cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
@@ -1369,29 +1540,40 @@ public class DownloadService extends Service {
 
         if (Router.M_HLS.equals(mode)) {
             Router.Plan hp = Router.resolveHls(plan.url);
-            SegFetch.fetch(hp.hls.segments, hp.hls.initUri, dest,
+            // v7.1.4: byte ranges + the page referer now reach the segment CDN
+            SegFetch.fetch(hp.hls.segments, hp.hls.byteRanges, hp.hls.initUri, dest,
                     new File(Router.workDir(this), fname + "_seg"), 15000,
-                    segCtlFor(j.taskId), segListener(j, fname, mode));
+                    j.srcUrl, segCtlFor(j.taskId), segListener(j, fname, mode));
         } else if (Router.M_DASH.equals(mode)) {
             Router.Plan dp = Router.resolveDash(plan.url);
             if (dp.dash.bestVideo == null) throw new Exception("no video representation");
             MPD.Rep v = dp.dash.bestVideo;
+            MPD.Rep a = dp.dash.bestAudio;
+            // v7.1.4: real DASH merge — stage the video, fetch the separate
+            // audio, mux ONE complete MP4 (§6 honesty keeps the sidecar as
+            // the fallback when the muxer fails)
+            j.deferPublish = a != null;
             if (v.segments.isEmpty() && v.baseUrl != null) {
                 ChunkedTransfer.download(v.baseUrl, dest, metaF, null, 6, 15000,
                         chunkCtlFor(j.taskId), chunkListener(j, fname, mode));
             } else {
-                SegFetch.fetch(v.segments, v.init, dest,
+                SegFetch.fetch(v.segments, null, v.init, dest,
                         new File(Router.workDir(this), fname + "_seg"), 15000,
-                        segCtlFor(j.taskId), segListener(j, fname, mode));
-                // §6 honesty: no on-device muxer → the separate audio track is
-                // saved alongside instead of being silently dropped
-                if (dp.dash.bestAudio != null && dp.dash.bestAudio.segments.size() > 0) {
-                    File af = new File(Router.workDir(this), fname + "_audio.m4a");
-                    SegFetch.fetch(dp.dash.bestAudio.segments, dp.dash.bestAudio.init, af,
-                            new File(Router.workDir(this), fname + "_aseg"), 15000,
-                            segCtlFor(j.taskId), audioListener(j, af));
-                }
+                        j.srcUrl, segCtlFor(j.taskId), segListener(j, fname, mode));
             }
+            if (!j.deferPublish) return;          // muxed DASH: already published
+            if (j.stagedVideo == null) return;    // failed/cancelled — handled
+            j.engResult = null;
+            if (a != null && (a.segments.size() > 0 || a.init != null
+                    || a.baseUrl != null)) {
+                File af = new File(Router.workDir(this), fname + "_audio.m4a");
+                List<String> aSegs = (a.segments.isEmpty() && a.baseUrl != null)
+                        ? java.util.Collections.singletonList(a.baseUrl) : a.segments;
+                SegFetch.fetch(aSegs, null, a.init, af,
+                        new File(Router.workDir(this), fname + "_aseg"), 15000,
+                        j.srcUrl, segCtlFor(j.taskId), audioStageListener(j));
+            }
+            finishDash(j, fname, mode);
         } else {
             ChunkedTransfer.download(plan.url, dest, metaF, null, 6, 15000,
                     chunkCtlFor(j.taskId), chunkListener(j, fname, mode));
@@ -1659,10 +1841,12 @@ public class DownloadService extends Service {
         if (tree.length() > 0) {
             try {
                 j.lastPublished = publishSaf(tmp, name, mime, tree);
+                j.lastSaf = true;
                 pingLibrary();
                 return;
             } catch (Exception e) { /* fall back to the gallery */ }
         }
+        j.lastSaf = false;
         boolean image = kind.equals("jpg") || kind.equals("png") || kind.equals("webp") || kind.equals("gif");
         boolean audio = kind.equals("m4a") || kind.equals("mp3");
         String sub = image ? Environment.DIRECTORY_PICTURES
@@ -1783,6 +1967,7 @@ public class DownloadService extends Service {
                         @Override public boolean cancelled() { return j.cancelled; }
                         @Override public void onProgress(long done, long totalKnown,
                                 double bps, long etaSec, int pct) {
+                            refreshWake(j);
                             if (done < 0) {
                                 // engine is sleeping out a Retry-After / backoff
                                 updateNotif(j, getString(R.string.c_dls_backoff_wait,
