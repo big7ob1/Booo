@@ -1602,8 +1602,11 @@ public class SettingsActivity extends Activity {
                 && (req == 41 || req == 42 || req == 43)) {
             try {
                 android.net.Uri tree = data.getData();
+                // v7.1.4: persist BOTH halves — the studio's save destination
+                // (req 43) is written through this tree after process death
                 getContentResolver().takePersistableUriPermission(tree,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 if (req == 41) {
                     StatusStore.setTreeUri(this, "st_tree_wa", tree);
                     android.widget.Toast.makeText(this,
