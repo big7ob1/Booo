@@ -281,6 +281,8 @@
     <string name="c_dls_video_label">"the video"</string>
     <string name="c_dls_done">"Saved %1$s (%2$s)"</string>
     <string name="c_dls_done_multi">" — %1$s files"</string>
+    <string name="c_dls_done_where">" — in My Files and your gallery"</string>
+    <string name="c_dls_done_where_saf">" — saved to your chosen folder and My Files"</string>
     <string name="c_dls_prog">"Downloading…"</string>
     <string name="c_dls_prog_pct">"Downloading… %1$s%%"</string>
     <string name="c_dls_prog_full">"Downloading… %1$s / %2$s • %3$s"</string>
