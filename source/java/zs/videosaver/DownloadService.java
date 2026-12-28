@@ -73,6 +73,12 @@ public class DownloadService extends Service {
     public static final String ACTION_CANCEL_ONE = "zs.videosaver.CANCEL_ONE";
     public static final String EXTRA_SLOT = "slot";
     public static final String ACTION_STATE = "zs.videosaver.STATE";
+    /**
+     * v7.1.3: fired after EVERY successful save (legacy MediaStore/SAF, engine
+     * publish, audio side-track) so open screens (ملفاتي, Download Center)
+     * refresh instantly instead of showing a stale list that "lost" the file.
+     */
+    public static final String ACTION_LIB_CHANGED = "zs.videosaver.LIB_CHANGED";
     public static final String EXTRA_STATE = "state"; // start | done | fail
     public static final String EXTRA_MSG = "msg";
     public static final String EXTRA_URI = "uri";
@@ -137,6 +143,7 @@ public class DownloadService extends Service {
         boolean hevcWarn = false;
         File transcoded = null;
         Uri lastPublished = null;
+        volatile String lastFname = null; // v7.1.3: last published file name (TaskDB row for legacy jobs)
         String lastText = "";   // latest notification line (summary reads it)
         int lastPct = -1;
         String sha256 = null;   // v6.0: streamed SHA-256 of the saved bytes
@@ -864,6 +871,19 @@ public class DownloadService extends Service {
                     android.content.SharedPreferences stats = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
                     stats.edit().putLong("total_dl", stats.getLong("total_dl", 0) + j.savedCount)
                             .putLong("total_bytes", stats.getLong("total_bytes", 0) + j.savedBytes).apply();
+                    // v7.1.3: legacy jobs never got a TaskDB row, so the
+                    // Download Center "forgot" every platform download the
+                    // moment the service died — record it like engine jobs do
+                    if (j.taskId <= 0) {
+                        try {
+                            long tid = TaskDB.insert(this, j.url,
+                                    j.srcUrl != null ? j.srcUrl : j.url, j.plat,
+                                    "platform-rules", j.lastFname, null,
+                                    j.savedBytes, saved.toString(), 0);
+                            TaskDB.progress(this, tid, j.savedBytes, j.savedBytes);
+                            TaskDB.state(this, tid, TaskDB.S_DONE, null);
+                        } catch (Exception ignored) {}
+                    }
                     doneNotif(j, saved);
                     if (j.hevcWarn) {
                         // v3.8: the wording knows where the file actually lives
@@ -893,6 +913,15 @@ public class DownloadService extends Service {
         } catch (Exception e) {
             if (j.cancelled) return;
             String msg = friendly(e.getMessage(), LinkDetector.detect(j.url));
+            // v7.1.3: failed legacy jobs keep a Download Center row too
+            if (j.taskId <= 0) {
+                try {
+                    long tid = TaskDB.insert(this, j.url,
+                            j.srcUrl != null ? j.srcUrl : j.url, j.plat,
+                            "platform-rules", null, null, 0, null, 0);
+                    TaskDB.state(this, tid, TaskDB.S_FAILED, msg);
+                } catch (Exception ignored) {}
+            }
             alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE), msg, j.url);
             broadcast(j, "fail", msg, null);
         } finally {
@@ -1019,8 +1048,13 @@ public class DownloadService extends Service {
     }
 
     private String doneText(ActiveJob j) {
+        // v7.1.3: the notice names WHERE the file lives — no more hunting
+        // between the Studio, ملفاتي and the gallery after a download
+        boolean saf = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getString("saf_tree", "").length() > 0;
         return getString(R.string.c_dls_done, j.kindLabel, fmtMB(j.savedBytes))
-                + (j.savedCount > 1 ? getString(R.string.c_dls_done_multi, String.valueOf(j.savedCount)) : "");
+                + (j.savedCount > 1 ? getString(R.string.c_dls_done_multi, String.valueOf(j.savedCount)) : "")
+                + getString(saf ? R.string.c_dls_done_where_saf : R.string.c_dls_done_where);
     }
 
     // ============================ download & publish ============================
@@ -1166,9 +1200,12 @@ public class DownloadService extends Service {
             @Override public void onDone(File f) {
                 try {
                     Uri u = publishEngineFile(f, af.getName(), "audio/mp4");
-                    if (u != null) android.widget.Toast.makeText(DownloadService.this,
-                            getString(R.string.b_dc_audio_saved),
-                            android.widget.Toast.LENGTH_SHORT).show();
+                    if (u != null) {
+                        pingLibrary();
+                        android.widget.Toast.makeText(DownloadService.this,
+                                getString(R.string.b_dc_audio_saved),
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
                     f.delete();
                 } catch (Exception ignored) {}
             }
@@ -1183,26 +1220,51 @@ public class DownloadService extends Service {
     }
 
     private void enginePublish(ActiveJob j, File f, String fname, String mode) {
+        File use = f;
+        String name = fname;
         try {
-            String mime = engineMimeFromName(fname);
-            Uri uri = publishEngineFile(f, fname, mime);
+            // v7.1.3: HLS merges land as a raw MPEG-TS (.ts) — gallery apps and
+            // WhatsApp choke on it. Repack into one clean progressive MP4 with
+            // the untouched streams (same remux the legacy path trusts); the
+            // .ts stays as the fallback only when the repack fails.
+            if (name.toLowerCase().endsWith(".ts")) {
+                try {
+                    File fixed = remuxToProgressive(f);
+                    if (fixed != null && fixed.length() > 4096
+                            && classifyBytes(readHead(fixed)).equals("mp4")) {
+                        use = fixed;
+                        name = name.substring(0, name.length() - 3) + ".mp4";
+                    } else if (fixed != null) fixed.delete();
+                } catch (Exception rx) { /* keep the .ts — it may still play */ }
+            }
+            String mime = engineMimeFromName(name);
+            Uri uri = publishEngineFile(use, name, mime);
             j.lastPublished = uri;
+            j.lastFname = name;
             j.savedCount++;
-            j.savedBytes = f.length();
-            j.lastText = fname;
-            TaskDB.progress(this, j.taskId, f.length(), f.length());
+            j.savedBytes = use.length();
+            j.lastText = name;
+            TaskDB.progress(this, j.taskId, use.length(), use.length());
             TaskDB.state(this, j.taskId, TaskDB.S_DONE, null);
             TaskDB.setDest(this, j.taskId, uri.toString());
             CapRegistry.record(j.plat, mode, true, System.currentTimeMillis() - j.engT0);
             saveCaps();
+            pingLibrary();
+            // v7.1.3: engine saves used to stay silent outside the Download
+            // Center — the same «تم التحميل ✓» notification the legacy path
+            // posts, with the working Open/Share buttons
+            doneNotif(j, uri);
             broadcast2(j, "done", getString(R.string.b_dc_done_msg), 0, 0);
             j.engResult = "done";
             f.delete();
+            if (use != f) use.delete();
         } catch (Exception e) {
             j.engResult = "failed";
             j.engMsg = String.valueOf(e);
             TaskDB.state(this, j.taskId, TaskDB.S_FAILED, j.engMsg);
             broadcast2(j, "fail", j.engMsg, 0, 0);
+            alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE),
+                    j.engMsg, j.url);
         }
     }
 
@@ -1218,6 +1280,10 @@ public class DownloadService extends Service {
         }
         TaskDB.state(this, j.taskId, TaskDB.S_FAILED, j.engMsg);
         broadcast2(j, "fail", j.engMsg, 0, 0);
+        // v7.1.3: a failed engine job must be visible outside the Download
+        // Center too — the same alert card the legacy path posts
+        alert((NotificationManager) getSystemService(NOTIFICATION_SERVICE),
+                j.engMsg, j.url);
     }
 
     private String engineMimeFromName(String name) {
@@ -1233,7 +1299,9 @@ public class DownloadService extends Service {
         return "video/mp4";
     }
 
-    /** v7.0: publish a finished engine temp file into the gallery like legacy saves. */
+    /** v7.0: publish a finished engine temp file into the gallery like legacy saves.
+     *  v7.1.3: the user-chosen SAF save folder now wins here too — engine saves
+     *  used to ignore it, so files landed in a place the user never picked. */
     private Uri publishEngineFile(File f, String name, String mime) throws Exception {
         String n = name.toLowerCase();
         boolean image = n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
@@ -1243,6 +1311,13 @@ public class DownloadService extends Service {
         String sub = image ? Environment.DIRECTORY_PICTURES
                 : audio ? Environment.DIRECTORY_MUSIC
                 : Environment.DIRECTORY_MOVIES;
+        String tree = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                .getString("saf_tree", "");
+        if (tree.length() > 0) {
+            try {
+                return publishSaf(f, name, mime, tree);
+            } catch (Exception e) { /* fall back to the gallery */ }
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             android.content.ContentValues cv = new android.content.ContentValues();
             cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
@@ -1576,6 +1651,7 @@ public class DownloadService extends Service {
     /** Videos land in Movies/VideoSaver, images in Pictures, audio in Music. */
     private void publish(ActiveJob j, File tmp, String name, String mime, String kind) throws Exception {
         j.lastPublished = null;
+        j.lastFname = name;
         // v3.7: a user-chosen save folder (SAF) wins when set; any failure
         // falls back to the gallery path below
         String tree = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
@@ -1583,6 +1659,7 @@ public class DownloadService extends Service {
         if (tree.length() > 0) {
             try {
                 j.lastPublished = publishSaf(tmp, name, mime, tree);
+                pingLibrary();
                 return;
             } catch (Exception e) { /* fall back to the gallery */ }
         }
@@ -1635,6 +1712,14 @@ public class DownloadService extends Service {
                     new String[]{mime}, null);
             j.lastPublished = Uri.fromFile(f);
         }
+        pingLibrary();
+    }
+
+    /** v7.1.3: one broadcast that makes every open screen re-scan its lists. */
+    private void pingLibrary() {
+        try {
+            sendBroadcast(new Intent(ACTION_LIB_CHANGED).setPackage(getPackageName()));
+        } catch (Exception ignored) {}
     }
 
     /** v3.7: writes into the user-chosen SAF folder when one is set. */
