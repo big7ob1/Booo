@@ -281,6 +281,8 @@
     <string name="c_dls_video_label">"الفيديو"</string>
     <string name="c_dls_done">"تم حفظ %1$s (%2$s)"</string>
     <string name="c_dls_done_multi">" — %1$s ملفات"</string>
+    <string name="c_dls_done_where">" — موجود في ملفاتي والمعرض"</string>
+    <string name="c_dls_done_where_saf">" — محفوظ في المجلد المختار وملفاتي"</string>
     <string name="c_dls_prog">"جاري التحميل…"</string>
     <string name="c_dls_prog_pct">"جاري التحميل… %1$s%%"</string>
     <string name="c_dls_prog_full">"جاري التحميل… %1$s / %2$s • %3$s"</string>
