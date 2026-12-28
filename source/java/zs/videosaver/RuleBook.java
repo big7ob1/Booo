@@ -14,13 +14,25 @@ import android.content.Context;
  *
  * Contract:
  *  - init() loads the bundled rules, then any cached live copy with a ≥
- *    version wins. Never throws — a broken cache degrades to bundled.
+ *    version AND a sha256 matching the pinned trust marker wins. Never
+ *    throws — a broken cache degrades to bundled.
  *  - str()/arr() address nodes like "platforms.instagram.doc_id" and fall
  *    back to the compiled default when the node is missing (forward
  *    compatibility: old apps ignore unknown fields, new fields are additive).
- *  - refresh() downloads, VALIDATES (parses, version strictly greater, the
- *    platforms node present) and only then atomically swaps. Validation
- *    failure keeps the current rules and reports why.
+ *  - refresh() downloads, VALIDATES (parses, version strictly greater and
+ *    within a sane jump cap, the platforms node present) and only then
+ *    atomically swaps. Validation failure keeps the current rules and
+ *    reports why.
+ *  - v7.1.4 — SECOND TRUST MARKER (sha pinning): every accepted rules
+ *    payload — bundled at first boot, OTA after validation — has its sha256
+ *    pinned next to the cache. A cached rules_live.json is honored only if
+ *    its bytes hash to the pinned value; a tampered/corrupt/hand-edited
+ *    cache is discarded and the app degrades to the bundled copy until the
+ *    next refresh. This closes the old hole where any cache file with a big
+ *    enough "v" was trusted blind. A jump cap (v <= current+1000) also
+ *    rejects absurd version jumps from a compromised publish channel.
+ *    Fail-open: if hashing or the marker file is unavailable, behavior
+ *    degrades to the pre-pin policy rather than throwing.
  */
 public final class RuleBook {
 
@@ -30,6 +42,10 @@ public final class RuleBook {
     private static volatile long lastCheck = 0;
     private static volatile String lastResult = null;   // settings card status
     private static volatile String cacheFile = null;
+    private static volatile String pinFile = null;      // second trust marker: sha256 of accepted rules bytes
+
+    /** Sane upper bound for one OTA version jump (tripwire, not a security wall). */
+    private static final long MAX_VERSION_JUMP = 1000;
 
     private RuleBook() {}
 
@@ -38,36 +54,83 @@ public final class RuleBook {
     /** Load bundled rules + any newer cached live copy. Call once at boot. */
     public static void init(Context c) {
         synchronized (LOCK) {
+            cacheFile = new java.io.File(c.getFilesDir(), "rules_live.json").getAbsolutePath();
+            pinFile = new java.io.File(c.getFilesDir(), "rules_pinned.sha").getAbsolutePath();
             try {
                 if (ROOT == null) {
-                    ROOT = read(c.getAssets().open("rules.json"));
+                    byte[] raw = slurp(c.getAssets().open("rules.json"));
+                    ROOT = new org.json.JSONObject(new String(raw, "UTF-8"));
                     version = ROOT.optLong("v", 1);
                     date = ROOT.optString("date", "");
+                    // The bundled copy is the trust root: pin it if no marker exists yet.
+                    if (pinnedSha() == null) {
+                        writePin(sha256Hex(raw), version);
+                    }
                 }
             } catch (Exception ignored) {}
             try {
-                cacheFile = new java.io.File(c.getFilesDir(), "rules_live.json").getAbsolutePath();
                 java.io.File f = new java.io.File(cacheFile);
                 if (f.exists()) {
                     byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
-                    org.json.JSONObject live = new org.json.JSONObject(new String(b, "UTF-8"));
-                    if (live.optLong("v", 0) >= version) {
-                        ROOT = live;
-                        version = live.optLong("v", version);
-                        date = live.optString("date", date);
+                    String marker = pinnedSha();
+                    // SECOND TRUST MARKER: cache bytes must hash to the pinned value.
+                    // No marker (fresh upgrade) or mismatch → discard the cache.
+                    if (marker != null && marker.equals(sha256Hex(b))) {
+                        org.json.JSONObject live = new org.json.JSONObject(new String(b, "UTF-8"));
+                        if (live.optLong("v", 0) >= version) {
+                            ROOT = live;
+                            version = live.optLong("v", version);
+                            date = live.optString("date", date);
+                        }
+                    } else {
+                        // tampered / corrupt / written by an older app — fail safe to bundled
+                        try { f.delete(); } catch (Exception ignored2) {}
                     }
                 }
             } catch (Exception ignored) {}
         }
     }
 
-    private static org.json.JSONObject read(java.io.InputStream in) throws Exception {
+    private static byte[] slurp(java.io.InputStream in) throws Exception {
         java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;
         while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
         in.close();
-        return new org.json.JSONObject(new String(bos.toByteArray(), "UTF-8"));
+        return bos.toByteArray();
+    }
+
+    /** sha256 hex of raw bytes — the second trust marker. Pure Java, never throws. */
+    static String sha256Hex(byte[] b) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            StringBuilder sb = new StringBuilder(64);
+            for (byte x : md.digest(b)) {
+                sb.append(Character.forDigit((x >> 4) & 0xf, 16));
+                sb.append(Character.forDigit(x & 0xf, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return null;   // fail-open: pinning unavailable → old policy applies
+        }
+    }
+
+    private static String pinnedSha() {
+        try {
+            java.io.File p = new java.io.File(pinFile);
+            if (p.exists()) {
+                String s = new String(java.nio.file.Files.readAllBytes(p.toPath()), "UTF-8").trim();
+                if (s.length() == 64) return s;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private static void writePin(String shaHex, long v) {
+        try {
+            java.nio.file.Files.write(new java.io.File(pinFile).toPath(),
+                    (shaHex + "\n" + v).getBytes("UTF-8"));
+        } catch (Exception ignored) {}
     }
 
     /** Resolved rules version (live > bundled). */
@@ -139,7 +202,8 @@ public final class RuleBook {
             try {
                 String url = UpdateChecker.UPDATE_URL.replace("update.json", "rules.json");
                 HttpUtil.FetchResult r = HttpUtil.get(url, HttpUtil.UA_MOBILE);
-                org.json.JSONObject fresh = new org.json.JSONObject(r.text());
+                String body = r.text();
+                org.json.JSONObject fresh = new org.json.JSONObject(body);
                 long v = fresh.optLong("v", 0);
                 synchronized (LOCK) {
                     if (v <= version) {
@@ -149,24 +213,37 @@ public final class RuleBook {
                         if (cb != null) cb.done(v > version, lastResult);
                         return;
                     }
+                    if (v > version + MAX_VERSION_JUMP) {
+                        // absurd jump from the publish channel — refuse until it makes sense
+                        lastResult = "قفزة نسخة غير منطقية (v" + v + ") — تم الرفض";
+                        if (cb != null) cb.done(false, lastResult);
+                        return;
+                    }
                     if (!fresh.has("platforms")) {
                         lastResult = "ملف قواعد ناقص — تم الرفض";
                         if (cb != null) cb.done(false, lastResult);
                         return;
                     }
-                    // validated — cache atomically, then hot-swap
+                    // validated — cache atomically, pin its bytes, then hot-swap.
+                    // The marker is written from the SAME bytes that land in the
+                    // cache file, so a later boot can authenticate them.
+                    byte[] payload = fresh.toString().getBytes("UTF-8");
+                    String marker = sha256Hex(payload);
                     if (cacheFile == null) {
                         cacheFile = new java.io.File(app.getFilesDir(), "rules_live.json")
                                 .getAbsolutePath();
                     }
+                    if (pinFile == null) {
+                        pinFile = new java.io.File(app.getFilesDir(), "rules_pinned.sha")
+                                .getAbsolutePath();
+                    }
                     java.io.File f = new java.io.File(cacheFile);
                     java.io.File tmp = new java.io.File(cacheFile + ".tmp");
-                    java.nio.file.Files.write(tmp.toPath(),
-                            fresh.toString().getBytes("UTF-8"));
+                    java.nio.file.Files.write(tmp.toPath(), payload);
                     if (!tmp.renameTo(f)) {
-                        java.nio.file.Files.write(f.toPath(),
-                                fresh.toString().getBytes("UTF-8"));
+                        java.nio.file.Files.write(f.toPath(), payload);
                     }
+                    writePin(marker, v);
                     ROOT = fresh;
                     version = v;
                     date = fresh.optString("date", date);
